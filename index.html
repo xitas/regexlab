@@ -8,7 +8,7 @@
   <meta name="color-scheme" content="dark light">
   <title>RegexLab</title>
   <meta name="description" content="A regular expression tester that runs entirely in your browser.">
-  <meta name="regexlab-version" content="482aeaa57986">
+  <meta name="regexlab-version" content="2c5797d2638c">
   <!-- theme.js keeps these in step with the chosen theme. -->
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f2" data-bg="#f2f2f2">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1c1c1c" data-bg="#1c1c1c">
@@ -17,6 +17,31 @@
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="assets/css/tokens.css">
   <link rel="stylesheet" href="assets/css/style.css">
+  <!-- Fetches all scripts at once. They still run in order, at the end of the page. -->
+  <link rel="preload" as="script" href="assets/js/text-files.js">
+  <link rel="preload" as="script" href="assets/js/highlight.js">
+  <link rel="preload" as="script" href="assets/js/regex-core.js">
+  <link rel="preload" as="script" href="assets/js/regex-worker.js">
+  <link rel="preload" as="script" href="assets/js/runner.js">
+  <link rel="preload" as="script" href="assets/js/text-view.js">
+  <link rel="preload" as="script" href="assets/js/editor.js">
+  <link rel="preload" as="script" href="assets/js/virtual-list.js">
+  <link rel="preload" as="script" href="assets/js/matches-panel.js">
+  <link rel="preload" as="script" href="assets/js/regex-parse.js">
+  <link rel="preload" as="script" href="assets/js/regex-explain.js">
+  <link rel="preload" as="script" href="assets/js/regex-slow.js">
+  <link rel="preload" as="script" href="assets/js/pattern-field.js">
+  <link rel="preload" as="script" href="assets/js/explain-panel.js">
+  <link rel="preload" as="script" href="assets/js/cheat-sheet.js">
+  <link rel="preload" as="script" href="assets/js/library.js">
+  <link rel="preload" as="script" href="assets/js/library-panel.js">
+  <link rel="preload" as="script" href="assets/js/tests-panel.js">
+  <link rel="preload" as="script" href="assets/js/share.js">
+  <link rel="preload" as="script" href="assets/js/regex-port.js">
+  <link rel="preload" as="script" href="assets/js/code-snippets.js">
+  <link rel="preload" as="script" href="assets/js/code-dialog.js">
+  <link rel="preload" as="script" href="assets/js/pwa.js">
+  <link rel="preload" as="script" href="assets/js/app.js">
   <!-- Loaded before the body so the saved theme applies before first paint. -->
   <script src="assets/js/settings.js"></script>
   <script src="assets/js/theme.js"></script>
