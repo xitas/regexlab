@@ -79,4 +79,4 @@ function compare(unicodeFlag) {
   }
 }
 
-module.exports = { fuzz };
+module.exports = { fuzz, randomizer, SEED };
