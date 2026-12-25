@@ -111,6 +111,26 @@ test('marks the replaced parts of a new text', () => {
   assert.deepEqual(replaced('', 'gu', '😀', '-'), ['[-]😀[-]']);
 });
 
+test('tells line endings apart', () => {
+  const texts = ['', 'a', 'a\nb', 'a\r\nb\r\n', 'a\rb', 'a\r\nb\n', 'a\rb\n', 'a\r\r\n'];
+  assert.deepEqual(texts.map(Highlight.lineEndings), ['lf', 'lf', 'lf', 'crlf', 'cr', 'mixed', 'mixed', 'mixed']);
+});
+
+test('draws matches of a CRLF text on the same text with LF', () => {
+  const text = 'foo\r\n\r\nbar\r\n';
+  const drawn = (pattern, flags) => {
+    const marks = find(pattern, flags, text);
+    return draw(text.replaceAll('\r\n', '\n'), Highlight.withoutReturns(marks, text));
+  };
+  assert.deepEqual(drawn('(o+)$', 'gm'), ['f[<1:oo>]', '', 'bar', '']);
+  assert.deepEqual(drawn('\\w+\\r\\n', 'g'), ['[foo↵]', '', '[bar↵]', '']);
+  assert.deepEqual(drawn('\\n', 'g'), ['foo[↵]', '[↵]', 'bar[↵]', '']);
+  assert.deepEqual(drawn('o(\\r)', 'g'), ['fo[o]', '', 'bar', '']);
+  assert.deepEqual(drawn('(x)?b', 'g'), ['foo', '', '[b]ar', '']);
+  // $ matches before \r and again before \n; both are at the end of the line.
+  assert.deepEqual(drawn('$', 'gm'), ['foo[][]', '[][]', 'bar[][]', '[]']);
+});
+
 test('gives each group one tint, shared by groups with the same name', () => {
   const marks = { groupLabels: ['a', null, 'a', null, null, null, null] };
   assert.deepEqual([1, 2, 3, 4, 7].map((group) => Highlight.tint(marks, group)), [1, 2, 1, 4, 1]);

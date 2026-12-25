@@ -13,6 +13,31 @@ const Highlight = (() => {
     return starts;
   }
 
+  // Which line endings a text uses: 'lf' (also when it has none), 'crlf', 'cr'
+  // or 'mixed'.
+  function lineEndings(text) {
+    if (!text.includes('\r')) return 'lf';
+    const found = new Set();
+    for (const [ending] of text.matchAll(/\r\n?|\n/g)) {
+      found.add(ending);
+      if (found.size > 1) return 'mixed';
+    }
+    return found.has('\r\n') ? 'crlf' : 'cr';
+  }
+
+  // Moves the marks of a text with only CRLF line endings to the same text with
+  // LF, as the text box has it. A position between \r and \n moves before the
+  // line break.
+  function withoutReturns(marks, text) {
+    const starts = lineStarts(text);
+    const positions = marks.positions.map((position) => {
+      if (position < 0) return position;
+      const inside = position > 0 && text[position - 1] === '\r';
+      return position - indexAt(starts, position) - (inside ? 1 : 0);
+    });
+    return { ...marks, positions };
+  }
+
   // Where each row starts when lines are cut into rows of `columns`.
   function rowStarts(text, columns) {
     const rows = [];
@@ -155,5 +180,5 @@ const Highlight = (() => {
     return (first % TINTS) + 1;
   }
 
-  return { TINTS, lineStarts, rowStarts, indexAt, wholeCharacter, firstMatchFrom, ranges, shift, replacementMarks, tint };
+  return { TINTS, lineStarts, lineEndings, withoutReturns, rowStarts, indexAt, wholeCharacter, firstMatchFrom, ranges, shift, replacementMarks, tint };
 })();

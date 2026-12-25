@@ -100,6 +100,21 @@ test('tells a group that matched nothing from one that did not take part', () =>
   assert.equal(matches[0].named.n, undefined);
 });
 
+test('Windows line endings: \\r ends a line too, and positions count it', () => {
+  const spans = (pattern, flags, text = 'foo\r\nbar\r\n') => checkMatches(pattern, flags, text).matches.map((match) => [match.index, match.end]);
+  assert.deepEqual(spans('foo$', 'gm'), [[0, 3]]);
+  assert.deepEqual(spans('bar$', 'gm'), [[5, 8]]);
+  assert.deepEqual(spans('foo\\r?$', 'gm'), [[0, 4]], '\\r becomes part of the match');
+  assert.deepEqual(spans('bar$', 'g'), [], '$ without m is the end of the text');
+  assert.deepEqual(spans('foo.', 'g'), [], '. does not match \\r');
+  // There is a line end before \r and another between \r and \n.
+  assert.deepEqual(spans('$', 'gm'), [[3, 3], [4, 4], [8, 8], [9, 9], [10, 10]]);
+  assert.deepEqual(spans('^', 'gm'), [[0, 0], [4, 4], [5, 5], [9, 9], [10, 10]]);
+  assert.deepEqual(spans('$', 'gm', 'foo\nbar\n'), [[3, 3], [7, 7], [8, 8]]);
+  checkReplace('$', 'gm', 'a\r\nb', ';');
+  checkSplit('\\n', '', 'a\r\nb');
+});
+
 test('labels groups with their names by number', () => {
   const labels = (pattern, flags = '') => RegexCore.match(new RegExp(pattern, flags), '').groupLabels;
   assert.deepEqual(labels('(a)(b)'), [null, null]);
