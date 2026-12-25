@@ -17,16 +17,16 @@ const TextView = (() => {
   }
 
   // Nodes for the ranges that Highlight.ranges() returns. Nothing in them
-  // changes how the text wraps.
-  function nodes(text, ranges, marks, current) {
+  // changes how the text wraps. `show` can change how pieces of text look.
+  function nodes(text, ranges, marks, current, show = (piece) => piece) {
     return ranges.map((range) => {
-      if (range.match === undefined) return document.createTextNode(text.slice(range.start, range.end));
+      if (range.match === undefined) return document.createTextNode(show(text.slice(range.start, range.end)));
       const mark = element('span', range.match % 2 ? 'match match-alt' : 'match');
       mark.dataset.match = range.match;
       if (range.match === current) mark.classList.add('match-current');
-      if (range.start === range.end && !range.newline) mark.classList.add('match-empty');
+      if (!range.newline && !show(text.slice(range.start, range.end))) mark.classList.add('match-empty');
       for (const part of range.parts) {
-        const piece = text.slice(part.start, part.end);
+        const piece = show(text.slice(part.start, part.end));
         if (!part.groups.length) {
           mark.append(piece);
           continue;
@@ -55,6 +55,7 @@ const TextView = (() => {
     let rows = [0];
     let marks = null;
     let current = -1;
+    let returnSign = '';
     let columns = 0;
     let rowHeight = 24;
     let height = 0;
@@ -104,12 +105,14 @@ const TextView = (() => {
         const node = element('div', 'view-row');
         node.append(element('span', 'line-number', lines[line] === start ? String(line + 1) : ''));
         const code = element('span', 'view-code');
-        code.append(...nodes(text, Highlight.ranges(text, start, end, endsLine, marks), marks, current));
+        code.append(...nodes(text, Highlight.ranges(text, start, end, endsLine, marks), marks, current, showReturns));
         node.append(code);
         drawn.push(node);
       }
       rowsBox.replaceChildren(...drawn);
     }
+
+    const showReturns = (piece) => piece.replaceAll('\r', returnSign);
 
     function schedule() {
       frame ||= requestAnimationFrame(draw);
@@ -124,6 +127,8 @@ const TextView = (() => {
     function setText(newText, newMarks = null) {
       text = newText;
       lines = Highlight.lineStarts(text);
+      // \r is shown only where it is not part of every line ending.
+      returnSign = ['mixed', 'cr'].includes(Highlight.lineEndings(text)) ? '␍' : '';
       marks = newMarks;
       current = -1;
       columns = 0;

@@ -15,9 +15,9 @@ const MatchesPanel = (() => {
   }
 
   // One match per line, or null when that is too much to copy.
-  function toText(match, text) {
+  function toText(match, text, lineBreak = '\n') {
     if (copyError(match)) return null;
-    return Array.from({ length: match.count }, (_, i) => RegexCore.readMatch(match, text, i).text).join('\n');
+    return Array.from({ length: match.count }, (_, i) => RegexCore.readMatch(match, text, i).text).join(lineBreak);
   }
 
   // Matches with their groups. A group that did not take part has text null.
@@ -49,7 +49,8 @@ const MatchesPanel = (() => {
       node.classList.add('value-empty');
       node.textContent = 'empty';
     } else {
-      node.textContent = value.length > MAX_SHOWN ? `${value.slice(0, Highlight.wholeCharacter(value, MAX_SHOWN))}…` : value;
+      const shown = value.length > MAX_SHOWN ? `${value.slice(0, Highlight.wholeCharacter(value, MAX_SHOWN))}…` : value;
+      node.textContent = shown.replaceAll('\r', '␍');
     }
   }
 

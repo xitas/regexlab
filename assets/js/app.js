@@ -31,7 +31,13 @@ const App = (() => {
 
   const flags = new Set();
   let tab = 'text';
-  let shown = null; // The matches on screen: { match, text, lines, replace, split }.
+  // How the test text ends its lines: 'lf' or 'crlf'. The text box always has
+  // \n; a text with other endings is read-only and used exactly as it is.
+  let endings = 'lf';
+  // The result on screen: { match, replace, split, text, lines, source, endings,
+  // marks }. `text` is what the engine got, `source` what the editor had, and
+  // `marks` the matches at their positions in `source`.
+  let shown = null;
   let current = -1;
   let revealLater = false; // The current match changed while the text was hidden.
 
@@ -91,6 +97,7 @@ const App = (() => {
     $('flags-text').textContent = `/${flagText()}`;
     for (const button of all('[data-flag]')) button.setAttribute('aria-pressed', String(flags.has(button.dataset.flag)));
     $('copy-pattern').disabled = !input.value;
+    showEndingsTip();
   }
 
   function toggleFlag(flag) {
@@ -112,10 +119,15 @@ const App = (() => {
     scheduleSave();
   }
 
+  const lineBreak = () => (endings === 'crlf' && !editor.isExact() ? '\r\n' : '\n');
+  const withEndings = (text) => (lineBreak() === '\n' ? text : text.replaceAll('\n', '\r\n'));
+  const isCurrent = (result) => result?.source === editor.text() && result.endings === endings;
+
   async function run(limit) {
     clearTimeout(runTimer);
-    const request = { pattern: $('pattern').value, flags: flagText(), text: editor.text() };
-    if (tab === 'replace') request.replacement = $('replacement').value;
+    const from = { source: editor.text(), endings };
+    const request = { pattern: $('pattern').value, flags: flagText(), text: withEndings(from.source) };
+    if (tab === 'replace') request.replacement = withEndings($('replacement').value);
     if (tab === 'split') request.split = {};
     if (!request.pattern) {
       RegexRunner.cancel();
@@ -126,9 +138,9 @@ const App = (() => {
     const result = await RegexRunner.run(request, limit);
     clearTimeout(busy);
     // After an edit, the next run is already on its way.
-    if (result.cancelled || request.text !== editor.text()) return;
+    if (result.cancelled || !isCurrent(from)) return;
     showProblem(result);
-    if (result.match) showResult(request, result);
+    if (result.match) showResult({ ...result, ...from, text: request.text });
   }
 
   function showNothing() {
@@ -164,13 +176,14 @@ const App = (() => {
     if (failed) showStatus(error ? 'No result' : 'Stopped');
   }
 
-  function showResult({ text }, result) {
-    const { match } = result;
-    const previous = shown && current >= 0 ? shown.match.positions[current * shown.match.stride] : 0;
-    shown = { ...result, text, lines: Highlight.lineStarts(text) };
+  function showResult(result) {
+    const { match, text } = result;
+    const marks = lineBreak() === '\n' ? match : Highlight.withoutReturns(match, text);
+    const previous = shown && current >= 0 ? shown.marks.positions[current * shown.marks.stride] : 0;
+    shown = { ...result, marks, lines: Highlight.lineStarts(text) };
     // Stays near the match that was current.
-    current = match.count ? Math.min(Highlight.firstMatchFrom(match, previous), match.count - 1) : -1;
-    editor.setMarks(match, current);
+    current = match.count ? Math.min(Highlight.firstMatchFrom(marks, previous), match.count - 1) : -1;
+    editor.setMarks(marks, current);
 
     const named = match.groupLabels.filter(Boolean).length;
     const numbered = match.groupCount - named;
@@ -212,15 +225,15 @@ const App = (() => {
     panel.select(current);
     showPosition();
     // After an edit these positions no longer fit the text.
-    if (shown.text !== editor.text()) return;
-    editor.setMarks(shown.match, current);
+    if (!isCurrent(shown)) return;
+    editor.setMarks(shown.marks, current);
     revealLater = !revealCurrent(select);
   }
 
   function revealCurrent(select) {
     if ($('text-panel').hidden || !$('text-panel').offsetParent) return false;
-    const at = current * shown.match.stride;
-    editor.reveal(shown.match.positions[at], shown.match.positions[at + 1], select);
+    const { stride, positions } = shown.marks;
+    editor.reveal(positions[current * stride], positions[current * stride + 1], select);
     return true;
   }
 
@@ -278,17 +291,41 @@ const App = (() => {
 
   // ===== The test text =====
 
+  // Shows a text with any line endings. Only LF or only CRLF can be edited; the
+  // switch is then set to match.
   function setText(text, options) {
-    editor.setText(text.replace(/\r\n?/g, '\n'), options);
+    const found = Highlight.lineEndings(text);
+    const keepExact = found === 'mixed' || found === 'cr';
+    endings = found === 'crlf' ? 'crlf' : 'lf';
+    editor.setText(keepExact ? text : text.replaceAll('\r\n', '\n'), { ...options, keepExact });
     showTextState();
+    showEndings();
+  }
+
+  function showEndings() {
+    const exact = editor.isExact();
+    for (const input of all('[name="endings"]')) input.checked = input.value === endings;
+    $('endings').hidden = exact;
+    $('other-endings').hidden = !exact;
+    if (exact) $('other-endings').textContent = Highlight.lineEndings(editor.text()) === 'cr' ? 'CR line endings' : 'Mixed line endings';
+    showEndingsTip();
+  }
+
+  // Whether the pattern ends in a $ that is not escaped.
+  const endsInDollar = () => /(?:^|[^\\])(?:\\\\)*\$$/.test($('pattern').value);
+
+  function showEndingsTip() {
+    $('endings-tip').hidden = lineBreak() === '\n' || !flags.has('m') || !endsInDollar();
   }
 
   function showTextState() {
     const text = editor.text();
     $('line-count').textContent = count(editor.lineCount(), 'line');
     $('drop-hint').hidden = text !== '';
-    $('large-bar').hidden = !editor.isLarge();
-    $('large-size').textContent = `${TextFiles.formatSize(text.length)} · read-only, so the page stays fast`;
+    $('large-bar').hidden = !editor.isReadOnly();
+    $('large-size').textContent = editor.isExact()
+      ? 'Read-only, to keep the line endings · editing changes them all to LF'
+      : `${TextFiles.formatSize(text.length)} · read-only, so the page stays fast`;
     $('save-note').hidden = text.length <= MAX_SAVED_TEXT;
   }
 
@@ -310,9 +347,7 @@ const App = (() => {
     const decoded = TextFiles.decode(bytes);
     if (!decoded.ok) return refuse(decoded.message);
     if (decoded.text.length > RegexCore.MAX_TEXT) return refuse(tooLong);
-    const notes = [`${file.name} · ${decoded.encoding}`, decoded.note];
-    if (decoded.text.includes('\r')) notes.push('Line breaks are read as \\n.');
-    note.textContent = notes.filter(Boolean).join(' · ');
+    note.textContent = [`${file.name} · ${decoded.encoding}`, decoded.note].filter(Boolean).join(' · ');
     note.hidden = false;
     setText(decoded.text);
     setTab('text');
@@ -465,7 +500,7 @@ const App = (() => {
   }
 
   function clearAll() {
-    for (const key of ['pattern', 'flags', 'text', 'replacement', 'tab', 'columns']) Settings.remove(key);
+    for (const key of ['pattern', 'flags', 'text', 'endings', 'replacement', 'tab', 'columns']) Settings.remove(key);
     load();
     // load() asked for a save; there is nothing to remember yet.
     clearTimeout(saveTimer);
@@ -489,8 +524,14 @@ const App = (() => {
     Settings.set('tab', tab);
     Settings.set('columns', widths);
     const text = editor.text();
-    if (text.length <= MAX_SAVED_TEXT) Settings.set('text', text);
-    else Settings.remove('text');
+    // The line endings belong to the text, so they are kept or dropped with it.
+    if (text.length <= MAX_SAVED_TEXT) {
+      Settings.set('text', text);
+      Settings.set('endings', endings);
+    } else {
+      Settings.remove('text');
+      Settings.remove('endings');
+    }
   }
 
   function load() {
@@ -511,6 +552,10 @@ const App = (() => {
     shown = null;
     current = -1;
     setText(string('text'));
+    if (string('endings') === 'crlf' && !editor.isExact()) {
+      endings = 'crlf';
+      showEndings();
+    }
     showPattern();
     const savedTab = string('tab');
     setTab(TABS.includes(savedTab) ? savedTab : 'text');
@@ -565,8 +610,13 @@ const App = (() => {
       $('file').value = '';
     });
     $('edit-large').addEventListener('click', () => {
-      setText(editor.text(), { editable: true });
-      if (shown) editor.setMarks(shown.match, current);
+      const before = endings;
+      const exact = editor.isExact();
+      setText(editor.text().replace(/\r\n?/g, '\n'), { editable: true });
+      endings = before;
+      showEndings();
+      if (exact) schedule(0);
+      else if (isCurrent(shown)) editor.setMarks(shown.marks, current);
       $('text').focus();
     });
     $('example').addEventListener('click', () => {
@@ -577,6 +627,13 @@ const App = (() => {
       setText(EXAMPLE.text);
       schedule(0);
     });
+    for (const input of all('[name="endings"]')) {
+      input.addEventListener('change', () => {
+        endings = input.value;
+        showEndingsTip();
+        schedule(0);
+      });
+    }
     allowDrops();
 
     const pane = $('text-panel');
@@ -586,9 +643,9 @@ const App = (() => {
     }
     pane.addEventListener('click', (event) => {
       const { match } = markAt(event);
-      if (match === undefined || !shown || shown.text !== editor.text()) return;
+      if (match === undefined || !isCurrent(shown)) return;
       current = Number(match);
-      editor.setMarks(shown.match, current);
+      editor.setMarks(shown.marks, current);
       panel.select(current);
       showPosition();
     });
@@ -596,7 +653,7 @@ const App = (() => {
     $('previous').addEventListener('click', () => step(-1));
     $('next').addEventListener('click', () => step(1));
     $('copy-matches').addEventListener('click', (event) =>
-      copy(event.currentTarget, MatchesPanel.toText(shown.match, shown.text)),
+      copy(event.currentTarget, MatchesPanel.toText(shown.match, shown.text, lineBreak())),
     );
     $('copy-json').addEventListener('click', (event) =>
       copy(event.currentTarget, MatchesPanel.toJson(shown.match, shown.text)),

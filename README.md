@@ -8,6 +8,7 @@ A lightweight, browser-based Regex Tester built with HTML, CSS, and JavaScript.
 - Support every regex flag.
 - Try out replacements and splitting.
 - Open text files, or drop them on the page.
+- Match with LF or CRLF line endings, set from the opened file.
 - Stop slow patterns before they freeze the page.
 - Copy patterns, matches and results.
 - No backend or installation required.

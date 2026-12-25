@@ -10,6 +10,7 @@ test('copies matches as text and as JSON with groups', () => {
   const text = 'a1 b';
   const match = RegexCore.match(/(?<letter>[a-z])(\d)?()/g, text);
   assert.equal(MatchesPanel.toText(match, text), 'a1\nb');
+  assert.equal(MatchesPanel.toText(match, text, '\r\n'), 'a1\r\nb');
   assert.deepEqual(JSON.parse(MatchesPanel.toJson(match, text)), [
     {
       text: 'a1',

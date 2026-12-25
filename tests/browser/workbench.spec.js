@@ -143,7 +143,7 @@ test('replaces, splits and opens files', async ({ page }) => {
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('tab', { name: 'Test text' }).click();
     await page.getByRole('button', { name: 'Open file' }).click();
-    await (await chooser).setFiles({ name: 'old.txt', mimeType: 'text/plain', buffer: Buffer.from('caf\xe9 a1\r\nb2', 'latin1') });
+    await (await chooser).setFiles({ name: 'old.txt', mimeType: 'text/plain', buffer: Buffer.from('caf\xe9 a1\nb2', 'latin1') });
     await expect(text(page)).toHaveValue('café a1\nb2');
     await expect(page.locator('#file-note')).toContainText('old.txt · Windows-1252');
     await expect(status(page)).toHaveText('2 matches');
@@ -164,6 +164,80 @@ test('replaces, splits and opens files', async ({ page }) => {
     await expect(text(page)).toHaveValue('café a1\nb2');
     await drop('new.txt', 'z9');
     await expect(text(page)).toHaveValue('z9');
+  });
+});
+
+test('uses the line endings of the file', async ({ page }) => {
+  const copied = await watchCopies(page);
+  const open = (content) => page.locator('#file').setInputFiles({ name: 'a.txt', mimeType: 'text/plain', buffer: Buffer.from(content) });
+  const tip = page.locator('#endings-tip');
+  const titles = page.locator('.match-title');
+  await flag(page, 'm').click();
+
+  await test.step('CRLF is recognized, and $ with m matches before it', async () => {
+    await open('foo\r\nbar\r\nfoo');
+    await expect(page.getByLabel('CRLF')).toBeChecked();
+    await expect(text(page)).toHaveValue('foo\nbar\nfoo');
+    await pattern(page).fill('foo$');
+    await expect(titles).toHaveText(['Match 1 · line 1 · 0–3', 'Match 2 · line 3 · 10–13']);
+    await expect(marked(page)).toHaveText(['foo', 'foo']);
+    await expect(tip).toBeVisible();
+    await page.getByRole('button', { name: /^Match 2/ }).click();
+    expect(await text(page).evaluate((box) => box.selectionStart)).toBe(8);
+    await pattern(page).fill('\\$');
+    await expect(tip).toBeHidden();
+  });
+
+  await test.step('the switch changes what the engine sees', async () => {
+    await pattern(page).fill('foo\\r?$');
+    await expect(titles).toHaveText(['Match 1 · line 1 · 0–4', 'Match 2 · line 3 · 10–13']);
+    await expect(page.locator('#match-count')).toHaveText('2 matches');
+    await titles.last().click();
+    await page.locator('#endings').getByText('LF', { exact: true }).click();
+    await expect(titles).toHaveText(['Match 1 · line 1 · 0–3', 'Match 2 · line 3 · 8–11']);
+    await expect(tip).toBeHidden();
+    await page.locator('#endings').getByText('CRLF').click();
+    await expect(titles.last()).toHaveText('Match 2 · line 3 · 10–13');
+    await expect(page.getByText('2 of 2')).toBeVisible();
+  });
+
+  await test.step('results and copies have the same line endings', async () => {
+    await page.getByRole('tab', { name: 'Replace' }).click();
+    await page.getByLabel('Replace with').fill('x\ny');
+    await pattern(page).fill('foo$');
+    await expect(page.locator('#replace-preview .view-code')).toHaveText(['x', 'y', 'bar', 'x', 'y']);
+    await page.getByRole('button', { name: 'Copy result' }).click();
+    await expect.poll(copied).toBe('x\r\ny\r\nbar\r\nx\r\ny');
+    await page.getByRole('tab', { name: 'Split' }).click();
+    await pattern(page).fill('\\n');
+    await expect(page.locator('#split-list .value')).toHaveText(['foo␍', 'bar␍', 'foo']);
+    await page.getByRole('tab', { name: 'Test text' }).click();
+  });
+
+  await test.step('they are remembered with the text', async () => {
+    await page.reload();
+    await expect(page.getByLabel('CRLF')).toBeChecked();
+    await expect(status(page)).toHaveText('2 matches');
+  });
+
+  await test.step('mixed line endings are kept, read-only', async () => {
+    await open('foo\r\nbar\nfoo\r');
+    await expect(page.getByText('Mixed line endings')).toBeVisible();
+    await expect(page.locator('#endings')).toBeHidden();
+    await pattern(page).fill('\\r');
+    await expect(titles).toHaveText(['Match 1 · line 1 · 3–4', 'Match 2 · line 3 · 12–13']);
+    await expect(page.locator('#large-view .view-code')).toHaveText(['foo␍', 'bar', 'foo␍']);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(text(page)).toHaveValue('foo\nbar\nfoo\n');
+    await expect(page.getByLabel('LF', { exact: true })).toBeChecked();
+    await expect(status(page)).toHaveText('0 matches');
+  });
+
+  await test.step('a file with LF switches back', async () => {
+    await open('a\r\nb');
+    await expect(page.getByLabel('CRLF')).toBeChecked();
+    await open('a\nb');
+    await expect(page.getByLabel('LF', { exact: true })).toBeChecked();
   });
 });
 
@@ -291,7 +365,7 @@ test('has a phone layout', async ({ browser, baseURL }) => {
     const small = await page.evaluate(() =>
       [...document.querySelectorAll('button, select, input, textarea')]
         .filter((node) => node.checkVisibility())
-        .map((node) => [node.id || node.textContent, node.closest('.pattern-field')?.getBoundingClientRect() ?? node.getBoundingClientRect()])
+        .map((node) => [node.id || node.value || node.textContent, (node.closest('.pattern-field, label:has([type="radio"])') ?? node).getBoundingClientRect()])
         .filter(([, box]) => box.width < 43.9 || box.height < 43.9)
         .map(([name]) => name),
     );

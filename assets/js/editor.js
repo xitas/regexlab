@@ -32,6 +32,7 @@ const Editor = (() => {
     let lines = [0];
     let blocks = []; // { node, count }
     let large = false;
+    let exact = false;
     let marks = null;
     let current = -1;
     let frame = 0;
@@ -233,14 +234,16 @@ const Editor = (() => {
       else scroller.scrollTop += rect.bottom + spare - area.bottom;
     }
 
-    // Line breaks must already be "\n", as the text box makes them.
-    function setText(value, { editable = false } = {}) {
+    // Line breaks must already be "\n", as the text box makes them. With
+    // keepExact, any text is shown as it is, read-only.
+    function setText(value, { editable = false, keepExact = false } = {}) {
       text = value;
       lines = Highlight.lineStarts(text);
       marks = null;
       current = -1;
       version++;
-      large = !editable && isLarge(text, lines);
+      exact = keepExact;
+      large = exact || (!editable && isLarge(text, lines));
       scroller.hidden = large;
       view.hidden = !large;
       box.value = large ? '' : text;
@@ -301,7 +304,8 @@ const Editor = (() => {
       reveal,
       text: () => text,
       lineCount: () => lines.length,
-      isLarge: () => large,
+      isReadOnly: () => large,
+      isExact: () => exact,
     };
   }
 

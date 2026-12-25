@@ -96,8 +96,19 @@
           <strong id="match-count" role="status"></strong>
           <span id="group-count"></span>
           <span id="run-time"></span>
-          <span class="engine">JavaScript (your browser)</span>
+          <span class="status-end">
+            <span class="endings" id="endings" role="radiogroup" aria-label="Line endings">
+              <span aria-hidden="true">Line endings:</span>
+              <span class="segmented">
+                <label title="Lines end in \n"><input type="radio" name="endings" value="lf" checked><span>LF</span></label>
+                <label title="Lines end in \r\n, as in Windows files"><input type="radio" name="endings" value="crlf"><span>CRLF</span></label>
+              </span>
+            </span>
+            <span id="other-endings" hidden></span>
+            <span class="engine">JavaScript (your browser)</span>
+          </span>
         </p>
+        <p class="note endings-tip" id="endings-tip" hidden>Tip: in JavaScript, <code>$</code> with flag m also matches before <code>\r</code>, so Windows line endings need no <code>\r?</code> here. Many other languages do need <code>\r?$</code>.</p>
       </section>
 
       <div class="workbench" id="workbench">
