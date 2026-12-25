@@ -10,11 +10,12 @@ function load({ stored, systemDark = false } = {}) {
   const localStorage = fakeStorage(stored);
   const dataset = {};
   const media = { matches: systemDark, addEventListener: (type, listener) => (media.changed = listener) };
+  const metas = ['light', 'dark'].map((theme) => ({ media: `(prefers-color-scheme: ${theme})`, dataset: { bg: theme } }));
   const { Theme } = loadScripts(['Settings', 'Theme'], {
     window: { localStorage, matchMedia: () => media },
-    document: { documentElement: { dataset } },
+    document: { documentElement: { dataset }, querySelectorAll: () => metas },
   });
-  return { Theme, dataset, localStorage, media };
+  return { Theme, dataset, localStorage, media, colors: () => metas.map(({ content }) => content) };
 }
 
 test('follows the system by default, also when it changes', () => {
@@ -46,6 +47,17 @@ test('choosing a theme applies and saves it', () => {
   assert.equal(dataset.theme, 'dark');
   assert.throws(() => Theme.choose('sepia'), RangeError);
   assert.equal(Theme.current(), 'system');
+});
+
+test('the color around the page follows the choice', () => {
+  const { Theme, colors } = load({ systemDark: true });
+  assert.deepEqual(colors(), ['light', 'dark'], 'each for its system theme');
+  Theme.choose('light');
+  assert.deepEqual(colors(), ['light', 'light']);
+  Theme.choose('dark');
+  assert.deepEqual(colors(), ['dark', 'dark']);
+  Theme.choose('system');
+  assert.deepEqual(colors(), ['light', 'dark']);
 });
 
 const read = (name) => fs.readFileSync(path.join(ROOT, 'assets', 'css', name), 'utf8');

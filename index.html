@@ -8,7 +8,13 @@
   <meta name="color-scheme" content="dark light">
   <title>RegexLab</title>
   <meta name="description" content="A regular expression tester that runs entirely in your browser.">
-  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <meta name="regexlab-version" content="7d62ba02205b">
+  <!-- theme.js keeps these in step with the chosen theme. -->
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f2" data-bg="#f2f2f2">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1c1c1c" data-bg="#1c1c1c">
+  <link rel="icon" href="assets/icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="assets/css/tokens.css">
   <link rel="stylesheet" href="assets/css/style.css">
   <!-- Loaded before the body so the saved theme applies before first paint. -->
@@ -22,9 +28,13 @@
       <div class="brand">
         <svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M9 23V9h5.5a4 4 0 0 1 0 8H9M14.5 17l4.5 6M24.5 22.5v.01" class="logo-lines"/></svg>
         <h1 class="site-title">RegexLab</h1>
-        <span class="pill" title="Your patterns and texts stay on this device."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Stays on this device</span>
+        <span class="pill" id="privacy-pill" title="Your patterns and texts stay on this device."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Stays on this device</span>
       </div>
       <div class="header-actions" id="header-actions">
+        <span class="install-offer" id="install-offer" hidden>
+          <button type="button" class="button ghost" id="install-header">Install app</button>
+          <button type="button" class="icon-button" id="install-dismiss" aria-label="Don’t offer to install again" title="Don’t offer to install again">×</button>
+        </span>
         <button type="button" class="button ghost" id="saved-patterns" title="Saved patterns (Ctrl+S saves)" aria-expanded="false" aria-controls="library-panel"><span id="saved-patterns-label">Saved patterns</span><span class="unsaved-dot" id="unsaved-dot" hidden><span class="sr-only">, unsaved changes</span></span></button>
         <button type="button" class="button ghost" id="cheat-sheet" aria-expanded="false" aria-controls="cheat-panel">Cheat sheet</button>
         <div class="theme-switch" id="theme-switch" role="group" aria-label="Theme">
@@ -42,6 +52,12 @@
     </header>
 
     <main id="main">
+      <div class="update-bar" id="update-bar" role="status" hidden>
+        <span>A new version is ready</span>
+        <span aria-hidden="true">·</span>
+        <button type="button" class="link" id="update-reload">Reload</button>
+        <span class="note" id="update-note"></span>
+      </div>
       <section class="pattern-bar" aria-label="Pattern">
         <div class="pattern-row" id="pattern-row">
           <label class="field-label phone-only" for="pattern">Pattern</label>
@@ -81,6 +97,7 @@
               <button type="button" id="menu-copy-pattern" class="menu-item phone-only">Copy pattern</button>
               <button type="button" id="menu-code" class="menu-item">Code</button>
               <button type="button" id="menu-share" class="menu-item" aria-keyshortcuts="Alt+L">Copy share link</button>
+              <button type="button" id="menu-install" class="menu-item" hidden>Install app</button>
               <button type="button" id="menu-shortcuts" class="menu-item" aria-keyshortcuts="Shift+Slash">Keyboard shortcuts<span class="menu-key" aria-hidden="true">?</span></button>
               <div class="menu-item phone-only" id="menu-endings"></div>
               <label class="menu-item">Time limit
@@ -98,7 +115,7 @@
                 <button type="button" id="clear-yes" class="button small">Clear</button>
                 <button type="button" id="clear-no" class="button small ghost">Keep</button>
               </div>
-              <p class="menu-note note phone-only">Your patterns and texts stay on this device.</p>
+              <p class="menu-note note phone-only" id="menu-privacy">Your patterns and texts stay on this device.</p>
             </div>
           </div>
         </div>
@@ -375,6 +392,7 @@
   <script src="assets/js/regex-port.js"></script>
   <script src="assets/js/code-snippets.js"></script>
   <script src="assets/js/code-dialog.js"></script>
+  <script src="assets/js/pwa.js"></script>
   <script src="assets/js/app.js"></script>
 </body>
 </html>
