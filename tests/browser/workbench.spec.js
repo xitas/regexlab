@@ -241,18 +241,145 @@ test('uses the line endings of the file', async ({ page }) => {
   });
 });
 
+// The parts of the pattern with a class, such as p-error.
+const parts = (page, name) => page.locator(`#pattern-layer .${name}`);
+const active = (page) => page.locator('.explain-active');
+
+test('colors and explains the pattern', async ({ page }) => {
+  await text(page).fill('2026-12 ERROR x\n2027-01 WARN');
+
+  await test.step('colors its parts, in the same place as the text box', async () => {
+    await pattern(page).fill('(?<date>\\d{4}-\\d+) (ERROR|WARN)$');
+    await expect(parts(page, 'p-group')).toHaveText(['(?<date>', ')', '(', ')']);
+    await expect(parts(page, 'p-quantifier')).toHaveText(['{4}', '+']);
+    await expect(parts(page, 'p-set')).toHaveText(['\\d', '\\d']);
+    await expect(parts(page, 'p-anchor')).toHaveText('$');
+    const tints = await parts(page, 'p-group').evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).color));
+    expect(new Set(tints).size).toBe(2);
+    // Weights must not make the layer wider than the same text without them.
+    const [layer, plain, box] = await page.evaluate(() => {
+      const node = document.getElementById('pattern-layer');
+      const width = node.getBoundingClientRect().width;
+      const copy = node.cloneNode();
+      copy.textContent = node.textContent;
+      node.replaceWith(copy);
+      const plainWidth = copy.getBoundingClientRect().width;
+      copy.replaceWith(node);
+      return [width, plainWidth, document.getElementById('pattern').getBoundingClientRect().width];
+    });
+    expect(Math.abs(layer - plain)).toBeLessThan(0.1);
+    expect(Math.abs(layer - box)).toBeLessThan(0.1);
+  });
+
+  await test.step('pairs brackets at the caret', async () => {
+    await page.keyboard.press('End');
+    await expect(parts(page, 'p-pair')).toHaveCount(0);
+    await page.keyboard.press('ArrowLeft');
+    await expect(parts(page, 'p-pair')).toHaveText(['(', ')']);
+    await expect(active(page)).toHaveText('Group 2');
+    await page.keyboard.press('Home');
+    await expect(parts(page, 'p-pair')).toHaveText(['(?<date>', ')']);
+    await expect(active(page)).toHaveText('Group “date”');
+  });
+
+  await test.step('points from the pattern to the explanation', async () => {
+    await parts(page, 'p-quantifier').first().hover({ force: true });
+    await expect(active(page)).toHaveText('4 digits');
+    await expect(parts(page, 'p-pointed')).toHaveText(['\\d', '{4}']);
+  });
+
+  await test.step('points from the explanation to the pattern and the text', async () => {
+    await page.locator('.explain-item', { hasText: 'either “ERROR” or “WARN”' }).hover();
+    await expect(parts(page, 'p-pointed')).toHaveText(['ERROR', '|', 'WARN']);
+    await page.locator('.explain-item', { hasText: 'Group “date”' }).hover();
+    await expect(page.locator('#layer .group-pointed')).toHaveText('2027-01');
+    await page.locator('#matches-title').hover();
+    await expect(page.locator('#layer .group-pointed')).toHaveCount(0);
+  });
+
+  await test.step('collapses groups', async () => {
+    const toggle = page.getByRole('button', { name: 'Group “date”' });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByText('4 digits')).toBeHidden();
+    await pattern(page).press('End');
+    await page.keyboard.type('x?');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('.explain-item').last()).toHaveText('optional: “x”');
+  });
+
+  await test.step('flags change the words', async () => {
+    await expect(page.locator('#explain-tree')).toContainText('the end of the text');
+    await flag(page, 'm').click();
+    await expect(page.locator('#explain-tree')).toContainText('the end of a line (also before \\r)');
+  });
+
+  await test.step('underlines a mistake where it is', async () => {
+    await pattern(page).fill('ab(c|*)');
+    await expect(parts(page, 'p-error')).toHaveText('*');
+    await expect(page.locator('#pattern-error')).toHaveText('Nothing to repeat at 5');
+    await expect(parts(page, 'p-group')).toHaveText('(');
+    await expect(page.getByText('The explanation returns when the pattern is valid.')).toBeVisible();
+    await pattern(page).fill('ab(c)');
+    await expect(parts(page, 'p-error')).toHaveCount(0);
+    await expect(page.locator('#pattern-error')).toBeHidden();
+  });
+
+  await test.step('scrolls a long pattern along with the caret', async () => {
+    await pattern(page).fill('[a-z]+'.repeat(60));
+    await page.keyboard.press('End');
+    await expect(parts(page, 'p-quantifier').last()).toBeInViewport();
+    await page.keyboard.press('Home');
+    await expect(parts(page, 'p-class').first()).toBeInViewport();
+  });
+});
+
+test('has a cheat sheet that inserts into the pattern', async ({ page }) => {
+  const search = page.getByRole('searchbox', { name: 'Search the cheat sheet' });
+  const sheet = page.getByRole('dialog', { name: 'Cheat sheet' });
+  await pattern(page).fill('ab');
+  await page.keyboard.press('ArrowLeft');
+  await page.getByRole('button', { name: 'Cheat sheet' }).click();
+  await expect(search).toBeFocused();
+
+  await search.fill('digit 0 to 9');
+  await expect(sheet.getByRole('listitem')).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect(pattern(page)).toHaveValue('a\\db');
+  await expect(pattern(page)).toBeFocused();
+
+  // A group goes around what is selected.
+  await page.keyboard.press('Shift+End');
+  await search.fill('named');
+  await sheet.getByRole('button', { name: /^\(\?<name>…\)/ }).click();
+  await expect(pattern(page)).toHaveValue('a\\d(?<name>b)');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(pattern(page)).toHaveValue('a\\db');
+
+  await search.fill('ignore case');
+  await sheet.getByRole('button', { name: /^i/ }).click();
+  await expect(flag(page, 'i')).toHaveAttribute('aria-pressed', 'true');
+  await search.fill('$&');
+  await search.press('Enter');
+  await expect(page.getByLabel('Replace with')).toHaveValue('$&');
+
+  await search.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Cheat sheet' })).toBeFocused();
+});
+
 // The message about a slow pattern, the same on every screen size.
-async function expectBanner(page) {
+async function expectBanner(page, buttons = ['Allow 5 s']) {
   const banner = page.getByRole('alert');
   await expect(banner).toContainText('This pattern took too long on this text. It may be backtracking too much.');
   await expect(banner).toHaveCSS('background-color', 'rgb(58, 47, 34)');
-  await expect(banner.getByRole('button')).toHaveText(['Allow 5 s']);
+  await expect(banner.getByRole('button')).toHaveText(buttons);
   const box = await banner.boundingBox();
   const bar = await page.locator('.pattern-bar').boundingBox();
   const below = await page.locator('#workbench').boundingBox();
   expect(box.y).toBeGreaterThan(bar.y + bar.height);
   expect(below.y).toBeGreaterThan(box.y + box.height);
-  expect((await banner.getByRole('button').boundingBox()).height).toBeGreaterThanOrEqual(43.9);
+  expect((await banner.getByRole('button').first().boundingBox()).height).toBeGreaterThanOrEqual(43.9);
   return { box, bar };
 }
 
@@ -265,8 +392,11 @@ test('stops slow patterns and can allow more time once', async ({ page }) => {
   await pattern(page).fill('a+');
   await expect(status(page)).toHaveText('1 match');
   await pattern(page).fill('(a+)+$');
+  await expect(page.locator('#slow-note')).toHaveText('This part may be slow on some texts: (a+)+');
+  await expect(parts(page, 'p-slow')).toHaveText(['(', 'a', '+', ')', '+']);
   await expect(page.locator('#slow-title')).toHaveText('Stopped after 0.25 seconds');
-  await expectBanner(page);
+  await expect(page.locator('#slow-note')).toBeHidden();
+  await expectBanner(page, ['Use suggestion', 'Allow 5 s']);
   await expect(marked(page).first()).toHaveCSS('opacity', '0.45');
 
   await page.getByRole('button', { name: 'Allow 5 s' }).click();
@@ -280,6 +410,18 @@ test('stops slow patterns and can allow more time once', async ({ page }) => {
   await pattern(page).fill('a!');
   await expect(status(page)).toHaveText('1 match');
   await expect(page.locator('#slow-banner')).toBeHidden();
+
+  // A tip when no rewrite is known to be the same, otherwise the rewrite.
+  await pattern(page).fill('(\\w|a)+$');
+  await expect(page.locator('#slow-suggestion')).toContainText('Tip: (\\w|a)+ can match the same text in several ways.');
+  await expectBanner(page);
+  await pattern(page).fill('(a+)+$');
+  await expect(page.locator('#slow-suggestion')).toHaveText('Try (a+)$ instead — it matches the same text.');
+  await page.getByRole('button', { name: 'Use suggestion' }).click();
+  await expect(pattern(page)).toHaveValue('(a+)$');
+  await expect(status(page)).toHaveText('0 matches');
+  await expect(page.locator('#slow-banner')).toBeHidden();
+  await expect(page.locator('#slow-note')).toBeHidden();
 });
 
 // Compares marks with the text box itself: the character under the start of
@@ -397,7 +539,7 @@ test('has a phone layout', async ({ browser, baseURL }) => {
       parseFloat(getComputedStyle(field).fontSize),
     ]),
   );
-  expect(sizes.map(([id]) => id)).toEqual(expect.arrayContaining(['pattern', 'text', 'replacement', 'time-limit']));
+  expect(sizes.map(([id]) => id)).toEqual(expect.arrayContaining(['pattern', 'text', 'replacement', 'time-limit', 'cheat-search']));
   expect(sizes.filter(([, size]) => size < 16)).toEqual([]);
   await checkSize();
 
@@ -447,8 +589,22 @@ test('has a phone layout', async ({ browser, baseURL }) => {
   await page.getByRole('tab', { name: 'Split' }).click();
   await expect(page.locator('#split-status')).toHaveText('13 parts');
 
-  await show('Reference');
-  await expect(page.getByRole('heading', { name: 'Quick reference' })).toBeVisible();
+  await show('Explain');
+  await expect(page.getByRole('heading', { name: 'Explanation' })).toBeVisible();
+  await expect(page.locator('.explain-item').first()).toHaveText('Group “date”');
+  await checkSize();
+  await page.locator('.explain-item', { hasText: 'Group “level”' }).click();
+  await expect(parts(page, 'p-pointed').first()).toHaveText('(?<level>');
+
+  await test.step('the cheat sheet is in the menu and closes after inserting', async () => {
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('button', { name: 'Cheat sheet' }).click();
+    await checkSize();
+    await page.getByRole('searchbox').fill('any letter');
+    await page.getByRole('button', { name: /^\\p\{L\}/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Cheat sheet' })).toBeHidden();
+    await expect(pattern(page)).toHaveValue(/\\p\{L\}/);
+  });
 
   await test.step('highlights stay on a long text', async () => {
     await show('Text');
@@ -468,7 +624,7 @@ test('has a phone layout', async ({ browser, baseURL }) => {
     await text(page).fill(`${'a'.repeat(40)}!`);
     await pattern(page).fill('(a+)+$');
     await expect(page.locator('#slow-title')).toHaveText('Stopped after 0.25 seconds');
-    const { box, bar } = await expectBanner(page);
+    const { box, bar } = await expectBanner(page, ['Use suggestion', 'Allow 5 s']);
     expect([box.x, box.width]).toEqual([bar.x, bar.width]);
     expect(box.y - bar.y - bar.height).toBeCloseTo(14, 0);
     await checkSize();

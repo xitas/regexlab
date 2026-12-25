@@ -26,7 +26,7 @@
       </div>
       <div class="header-actions" id="header-actions">
         <button type="button" class="button ghost" id="saved-patterns" hidden>Saved patterns</button>
-        <button type="button" class="button ghost" id="cheat-sheet" hidden>Cheat sheet</button>
+        <button type="button" class="button ghost" id="cheat-sheet" aria-expanded="false" aria-controls="cheat-panel">Cheat sheet</button>
         <div class="theme-switch" id="theme-switch" role="group" aria-label="Theme">
         <button type="button" data-theme-choice="system" aria-pressed="true" aria-label="System theme" title="System theme">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
@@ -47,7 +47,12 @@
           <label class="field-label phone-only" for="pattern">Pattern</label>
           <div class="pattern-field mono" id="pattern-field">
             <span class="slash" aria-hidden="true">/</span>
-            <input type="text" id="pattern" aria-label="Pattern" aria-describedby="pattern-error" placeholder="pattern" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off">
+            <div class="pattern-scroll" id="pattern-scroll">
+              <div class="pattern-sheet">
+                <div class="pattern-layer" id="pattern-layer" aria-hidden="true"></div>
+                <input type="text" id="pattern" aria-label="Pattern" aria-describedby="pattern-error slow-note" placeholder="pattern" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off">
+              </div>
+            </div>
             <span class="slash" id="flags-text" aria-hidden="true">/g</span>
           </div>
           <div class="flags" role="group" aria-label="Flags">
@@ -70,6 +75,7 @@
             <div id="more-menu" class="menu" hidden>
               <!-- On phones, app.js moves the theme switch and the line endings here. -->
               <div class="menu-item phone-only" id="menu-theme"><span aria-hidden="true">Theme</span></div>
+              <button type="button" id="menu-cheat-sheet" class="menu-item phone-only">Cheat sheet</button>
               <button type="button" id="menu-copy-pattern" class="menu-item phone-only">Copy pattern</button>
               <div class="menu-item phone-only" id="menu-endings"></div>
               <label class="menu-item">Time limit
@@ -92,6 +98,7 @@
           </div>
         </div>
         <p class="pattern-error" id="pattern-error" role="status" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.01"/></svg><span id="pattern-error-text"></span></p>
+        <p class="slow-note" id="slow-note" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg><span id="slow-note-text"></span></p>
         <p class="status-line">
           <strong id="match-count" role="status"></strong>
           <span id="group-count"></span>
@@ -115,7 +122,6 @@
       <div class="banner" id="slow-banner" role="alert" hidden>
         <p class="banner-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.01"/></svg><span id="slow-title"></span></p>
         <p class="banner-message" id="slow-message"></p>
-        <!-- Step 3 puts a suggestion for a faster pattern here. -->
         <p class="banner-message" id="slow-suggestion" hidden></p>
         <div class="banner-buttons">
           <button type="button" class="button banner-primary" id="use-suggestion" hidden>Use suggestion</button>
@@ -124,47 +130,13 @@
       </div>
 
       <div class="workbench" id="workbench">
-        <aside class="column reference" id="reference" aria-labelledby="reference-title">
-          <h2 class="side-title" id="reference-title">Quick reference</h2>
-          <h3>Characters</h3>
-          <dl>
-            <div><dt class="mono"><code>.</code></dt><dd>any character except a line break</dd></div>
-            <div><dt class="mono"><code>\d</code> <code>\D</code></dt><dd>a digit · not a digit</dd></div>
-            <div><dt class="mono"><code>\w</code> <code>\W</code></dt><dd>a letter, digit or _ · anything else</dd></div>
-            <div><dt class="mono"><code>\s</code> <code>\S</code></dt><dd>whitespace · not whitespace</dd></div>
-            <div><dt class="mono"><code>[abc]</code></dt><dd>a, b or c</dd></div>
-            <div><dt class="mono"><code>[^abc]</code></dt><dd>anything but a, b or c</dd></div>
-            <div><dt class="mono"><code>[a-z]</code></dt><dd>a to z</dd></div>
-            <div><dt class="mono"><code>\.</code></dt><dd>a dot; \ makes a special character plain</dd></div>
-            <div><dt class="mono"><code>\p{L}</code></dt><dd>any letter (flag u or v)</dd></div>
-          </dl>
-          <h3>How many</h3>
-          <dl>
-            <div><dt class="mono"><code>*</code></dt><dd>0 or more</dd></div>
-            <div><dt class="mono"><code>+</code></dt><dd>1 or more</dd></div>
-            <div><dt class="mono"><code>?</code></dt><dd>0 or 1</dd></div>
-            <div><dt class="mono"><code>{3}</code> <code>{2,5}</code></dt><dd>exactly 3 · 2 to 5</dd></div>
-            <div><dt class="mono"><code>*?</code> <code>+?</code></dt><dd>as few as possible</dd></div>
-          </dl>
-          <h3>Where</h3>
-          <dl>
-            <div><dt class="mono"><code>^</code> <code>$</code></dt><dd>start · end (of a line with flag m)</dd></div>
-            <div><dt class="mono"><code>\b</code> <code>\B</code></dt><dd>a word edge · not a word edge</dd></div>
-            <div><dt class="mono"><code>(?=…)</code></dt><dd>followed by</dd></div>
-            <div><dt class="mono"><code>(?!…)</code></dt><dd>not followed by</dd></div>
-            <div><dt class="mono"><code>(?&lt;=…)</code></dt><dd>after</dd></div>
-            <div><dt class="mono"><code>(?&lt;!…)</code></dt><dd>not after</dd></div>
-          </dl>
-          <h3>Groups</h3>
-          <dl>
-            <div><dt class="mono"><code>(…)</code></dt><dd>a numbered group</dd></div>
-            <div><dt class="mono"><code>(?&lt;name&gt;…)</code></dt><dd>a named group</dd></div>
-            <div><dt class="mono"><code>(?:…)</code></dt><dd>a group that is not captured</dd></div>
-            <div><dt class="mono"><code>a|b</code></dt><dd>a or b</dd></div>
-            <div><dt class="mono"><code>\1</code> <code>\k&lt;name&gt;</code></dt><dd>the same text as that group</dd></div>
-          </dl>
+        <aside class="column explain" id="explain" aria-labelledby="explain-title">
+          <h2 class="side-title" id="explain-title">Explanation</h2>
+          <p class="note" id="explain-empty"></p>
+          <ul class="explain-tree" id="explain-tree"></ul>
+          <p class="note explain-hint" id="explain-hint">Hover a part of the pattern to see it here.</p>
         </aside>
-        <div class="resizer" id="resize-left" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the reference column" aria-controls="reference"></div>
+        <div class="resizer" id="resize-left" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the explanation column" aria-controls="explain"></div>
 
         <section class="column middle" aria-label="Text">
           <div class="column-head">
@@ -173,7 +145,7 @@
               <button type="button" role="tab" id="tab-replace" data-tab="replace" aria-controls="replace-panel" aria-selected="false" tabindex="-1">Replace</button>
               <button type="button" role="tab" id="tab-split" data-tab="split" aria-controls="split-panel" aria-selected="false" tabindex="-1">Split</button>
             </div>
-            <button type="button" class="button small ghost" id="reference-toggle" aria-expanded="false" aria-controls="reference">Reference</button>
+            <button type="button" class="button small ghost" id="explain-toggle" aria-expanded="false" aria-controls="explain">Explanation</button>
           </div>
 
           <div class="panel" id="text-panel" role="tabpanel" aria-labelledby="tab-text">
@@ -258,8 +230,18 @@
       <button type="button" data-tab="text"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Text</button>
       <button type="button" data-tab="matches"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>Matches</button>
       <button type="button" data-tab="replace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg>Replace</button>
-      <button type="button" data-tab="reference"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 7v13M12 7c-2-2-5-2.5-9-2.5V17c4 0 7 .5 9 3 2-2.5 5-3 9-3V4.5c-4 0-7 .5-9 2.5z"/></svg>Reference</button>
+      <button type="button" data-tab="explain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 7v13M12 7c-2-2-5-2.5-9-2.5V17c4 0 7 .5 9 3 2-2.5 5-3 9-3V4.5c-4 0-7 .5-9 2.5z"/></svg>Explain</button>
     </nav>
+    <section class="cheat-panel" id="cheat-panel" role="dialog" aria-labelledby="cheat-title" hidden>
+      <div class="column-head">
+        <h2 id="cheat-title">Cheat sheet</h2>
+        <button type="button" class="button small ghost" id="cheat-close">Close</button>
+      </div>
+      <div class="cheat-search">
+        <input type="search" id="cheat-search" aria-label="Search the cheat sheet" placeholder="Search, such as “word” or “not”" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="cheat-list" id="cheat-list"></div>
+    </section>
     <div class="tooltip" id="tooltip" aria-hidden="true" hidden></div>
     <p class="sr-only" id="announce" aria-live="polite"></p>
   </div>
@@ -273,6 +255,12 @@
   <script src="assets/js/editor.js"></script>
   <script src="assets/js/virtual-list.js"></script>
   <script src="assets/js/matches-panel.js"></script>
+  <script src="assets/js/regex-parse.js"></script>
+  <script src="assets/js/regex-explain.js"></script>
+  <script src="assets/js/regex-slow.js"></script>
+  <script src="assets/js/pattern-field.js"></script>
+  <script src="assets/js/explain-panel.js"></script>
+  <script src="assets/js/cheat-sheet.js"></script>
   <script src="assets/js/app.js"></script>
 </body>
 </html>

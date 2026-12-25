@@ -62,6 +62,8 @@
   --tint-4: #c29be0;
   --tint-5: #6cc0bd;
   --tint-6: #e092ab;
+  --pattern-soft: #c2c2c2;
+  --warn-line: #c9a05f;
   --warn-bg: #3a2f22;
   --warn-text: #f3e3c8;
   --warn-text-muted: #dcc9a8;
@@ -120,6 +122,8 @@
   --tint-4: #75409c;
   --tint-5: #0f6866;
   --tint-6: #a03058;
+  --pattern-soft: #4a4a4a;
+  --warn-line: #96671c;
   --warn-bg: #f7ead2;
   --warn-text: #4a3410;
   --warn-text-muted: #624a20;
