@@ -1,7 +1,8 @@
 'use strict';
 
 // Saves the example in both themes at desktop and phone size to screenshots/,
-// and the message about a slow pattern.
+// the message about a slow pattern, and the icon in its sizes.
+const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('@playwright/test');
 const { createServer, listen } = require('./serve.js');
@@ -12,14 +13,32 @@ const SIZES = {
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
 };
 
+// The icon on a light and a dark page, in one image.
+async function saveIcons(browser) {
+  const folder = path.join(__dirname, '..', 'assets', 'icons');
+  const icon = (name, size) => {
+    const type = name.endsWith('.svg') ? 'image/svg+xml' : 'image/png';
+    return `<img width="${size}" height="${size}" src="data:${type};base64,${fs.readFileSync(path.join(folder, name), 'base64')}">`;
+  };
+  const row = [icon('favicon.svg', 16), icon('favicon-32.png', 32), icon('apple-touch-icon.png', 180), icon('icon-512.png', 512)].join('');
+  const page = await browser.newPage({ viewport: { width: 880, height: 1120 } });
+  const style = 'display:flex;align-items:center;gap:28px;height:560px;padding:0 28px;box-sizing:border-box;background:';
+  await page.setContent(`<body style="margin:0"><div style="${style}#f2f2f2">${row}</div><div style="${style}#1c1c1c;color-scheme:dark">${row}</div>`);
+  const file = path.join(OUTPUT, 'icons.png');
+  await page.screenshot({ path: file });
+  console.log(file);
+  await page.close();
+}
+
 async function main() {
   const server = createServer();
   const url = await listen(server);
   let browser;
   try {
     browser = await chromium.launch();
-    await Promise.all(
-      Object.entries(SIZES).map(async ([size, options]) => {
+    await Promise.all([
+      saveIcons(browser),
+      ...Object.entries(SIZES).map(async ([size, options]) => {
         const page = await browser.newPage(options);
         const save = async (name) => {
           const file = path.join(OUTPUT, `${size}-${name}.png`);
@@ -91,6 +110,20 @@ async function main() {
           await page.getByRole('tab', { name: 'Python' }).click();
           await save(`${name.toLowerCase()}-code`);
           await page.keyboard.press('Escape');
+          // Browsers offer to install only to a person, and there is no new
+          // version here, so both are only shown.
+          await page.evaluate(() => {
+            const event = new Event('beforeinstallprompt', { cancelable: true });
+            window.dispatchEvent(event);
+            document.getElementById('update-bar').hidden = false;
+          });
+          if (size === 'phone') await menu.click();
+          await save(`${name.toLowerCase()}-install-update`);
+          if (size === 'phone') await menu.click();
+          await page.evaluate(() => {
+            window.dispatchEvent(new Event('appinstalled'));
+            document.getElementById('update-bar').hidden = true;
+          });
           await openMenu('Copy share link');
           await save(`${name.toLowerCase()}-share`);
           await page.keyboard.press('Escape');
@@ -126,7 +159,7 @@ async function main() {
         await save('dark-error');
         await page.close();
       }),
-    );
+    ]);
   } finally {
     await browser?.close();
     server.close();

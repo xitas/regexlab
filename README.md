@@ -20,7 +20,8 @@ A lightweight, browser-based Regex Tester built with HTML, CSS, and JavaScript.
 - Match with LF or CRLF line endings, set from the opened file.
 - Stop slow patterns before they freeze the page.
 - Copy patterns, matches and results.
-- No backend or installation required.
+- Install it as an app and use it offline.
+- No backend required.
 
 ### Technologies
 - HTML5
@@ -34,6 +35,13 @@ Clone the repository and open `index.html` in your browser.
 All processing happens locally in your browser. No data is uploaded to a server.
 A share link has your work after the `#`, which browsers never send. Anyone with
 the link can read it.
+
+### Offline and install
+Served over https, the page is saved on the first visit and works offline after
+that. A new version waits until you press **Reload**. Browsers that can install
+web apps offer **Install app** in the header or the ⋯ menu. On computers, the app
+installed with a Chromium browser can also open text and code files. Opened from
+disk, everything works except installing.
 
 ### Development
 The page has no build step and no runtime dependencies. The tools and tests need
@@ -54,7 +62,12 @@ npx playwright install chromium firefox
 | `npm run test:browser:chromium` | Browser tests in Chromium only |
 | `npm run test:browser:firefox` | Browser tests in Firefox only |
 | `npm run screenshots` | Saves screenshots of both themes to `screenshots/` |
+| `node tools/sw-version.js` | Gives installed copies the new version: run it after changing any file the page loads |
+| `node tools/make-icons.js` | Makes the icons from `assets/icons/icon.svg` |
 | `node tools/csp-hash.js` | Updates the Content-Security-Policy after changing an inline script |
+
+The local server is saved for offline use too. If a change does not show up, run
+`node tools/sw-version.js` and press **Reload** on the page.
 
 ### License
 PolyForm Noncommercial 1.0.0 — free for personal and noncommercial

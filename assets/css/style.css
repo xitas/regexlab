@@ -225,6 +225,12 @@ main {
   gap: 0.5rem;
 }
 
+/* "Install app", with a × to stop offering it. On phones only the menu has it. */
+.install-offer {
+  display: inline-flex;
+  align-items: center;
+}
+
 .logo {
   width: 1.75rem;
   height: 1.75rem;
@@ -1146,6 +1152,18 @@ button.menu-item:hover {
 }
 
 /* ===== A message above the columns ===== */
+/* "A new version is ready · Reload" */
+.update-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding: 0.375rem 1.25rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+
 .notice {
   display: flex;
   flex-wrap: wrap;
@@ -2106,7 +2124,8 @@ kbd {
   }
 
   .logo,
-  .pill {
+  .pill,
+  .install-offer {
     display: none;
   }
 
@@ -2306,6 +2325,10 @@ kbd {
     background: var(--selected-bg);
     color: var(--selected-text);
     box-shadow: none;
+  }
+
+  .update-bar {
+    padding: 0 var(--side);
   }
 
   .notice {

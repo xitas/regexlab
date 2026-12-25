@@ -21,6 +21,7 @@ const FILES = {
   RegexSlow: 'regex-slow.js',
   RegexWorker: 'regex-worker.js',
   Settings: 'settings.js',
+  SwCore: 'sw-core.js',
   Share: 'share.js',
   TestsPanel: 'tests-panel.js',
   TextFiles: 'text-files.js',

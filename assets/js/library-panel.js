@@ -10,11 +10,12 @@ const LibraryPanel = (() => {
   // - library: Library.create().
   // - getWork(): the work on the page, as { pattern, flags, replacement, tests, text }.
   // - onOpen(entry): a pattern was chosen. onChange(): what is open, or whether
-  //   it has changes, may be different now. onClose(): the panel was closed.
+  //   it has changes, or isBusy(), may be different now. onClose(): the panel was closed.
   function create(nodes, { library, getWork, onOpen, onChange, onClose }) {
     const { element } = TextView;
     let current = null; // The saved copy of the pattern that is open.
     let changed = false;
+    let importing = false;
     let undoRow = null; // { node, before } after deleting.
 
     const say = (text) => (nodes.status.textContent = text);
@@ -86,6 +87,7 @@ const LibraryPanel = (() => {
 
     function openForm(opened) {
       nodes.form.hidden = !opened;
+      onChange();
       if (!opened) return;
       const { length } = getWork().text;
       const tooLong = length > Library.MAX_TEXT;
@@ -248,10 +250,15 @@ const LibraryPanel = (() => {
     async function importAll(file) {
       if (file.size > Library.MAX_FILE) return say('The file is over the 5 MB limit.');
       let text;
+      importing = true;
+      onChange();
       try {
         text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
       } catch {
         return say('This is not a file with exported patterns.');
+      } finally {
+        importing = false;
+        onChange();
       }
       const { count, renamed, error } = library.importFile(text);
       if (error) return say(error);
@@ -313,7 +320,7 @@ const LibraryPanel = (() => {
       draw();
     });
 
-    return { open, isOpen: () => !nodes.panel.hidden, save, refresh, setCurrent, currentId: () => current?.id ?? null, isChanged: () => changed };
+    return { open, isOpen: () => !nodes.panel.hidden, save, refresh, setCurrent, currentId: () => current?.id ?? null, isChanged: () => changed, isBusy: () => importing || (!nodes.panel.hidden && !nodes.form.hidden) };
   }
 
   return { create };

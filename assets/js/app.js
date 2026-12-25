@@ -31,6 +31,7 @@ const App = (() => {
 
   const flags = new Set();
   let tab = 'text';
+  let pwa = null;
   // How the test text ends its lines: 'lf' or 'crlf'. The text box always has
   // \n; a text with other endings is read-only and used exactly as it is.
   let endings = 'lf';
@@ -507,9 +508,11 @@ const App = (() => {
       : `${TextFiles.formatSize(text.length)} · read-only, so the page stays fast`;
     $('save-note').hidden = text.length <= MAX_SAVED_TEXT;
     $('add-to-tests').disabled = editor.isReadOnly() || !text;
+    pwa?.refresh();
   }
 
-  async function openFile(file) {
+  // With `keep`, the work that the file replaces can be brought back.
+  async function openFile(file, { keep = false } = {}) {
     const note = $('file-note');
     const refuse = (reason) => {
       note.textContent = `“${file.name}” ${reason}.`;
@@ -529,7 +532,12 @@ const App = (() => {
     if (decoded.text.length > RegexCore.MAX_TEXT) return refuse(tooLong);
     note.textContent = [`${file.name} · ${decoded.encoding}`, decoded.note].filter(Boolean).join(' · ');
     note.hidden = false;
+    if (keep) keepPrevious();
     setText(decoded.text);
+    if (keep) {
+      opened();
+      showNotice(`Opened “${file.name}”.`);
+    }
     setTab('text');
     schedule(0);
   }
@@ -756,9 +764,11 @@ const App = (() => {
       onChange() {
         const changed = libraryPanel.isChanged();
         $('unsaved-dot').hidden = $('menu-unsaved').hidden = !changed;
+        pwa?.refresh();
       },
       onClose() {
         $('saved-patterns').setAttribute('aria-expanded', 'false');
+        pwa?.refresh();
         $(phone.matches ? 'more' : 'saved-patterns').focus();
       },
     },
@@ -1020,9 +1030,10 @@ const App = (() => {
     if (kept.includes(false) && !warned) {
       warned = true;
       if ($('notice').hidden) showNotice('This browser’s storage is full or turned off, so your work is kept only until you leave this page.');
+      pwa?.refresh();
     }
   }
-  let warned = false;
+  let warned = false; // Storage is full or turned off.
 
   function load() {
     const string = (key, fallback = '') => {
@@ -1263,6 +1274,18 @@ const App = (() => {
     window.addEventListener('pagehide', () => saveTimer && save());
   }
 
+  // ===== The installed app =====
+
+  function openLaunched([file]) {
+    if (file) openFile(file, { keep: Boolean(editor.text()) });
+    else showNotice('The file could not be opened.');
+  }
+
+  function sayOffline() {
+    const text = 'Your patterns and texts stay on this device. Works offline.';
+    $('privacy-pill').title = $('menu-privacy').textContent = text;
+  }
+
   phone.addEventListener('change', arrange);
   arrange();
   showTheme();
@@ -1270,6 +1293,31 @@ const App = (() => {
   load();
   findPrevious();
   openShared();
+  pwa = Pwa.create(
+    {
+      updateBar: $('update-bar'),
+      updateNote: $('update-note'),
+      updateReload: $('update-reload'),
+      installOffer: $('install-offer'),
+      installHeader: $('install-header'),
+      installDismiss: $('install-dismiss'),
+      installItem: $('menu-install'),
+    },
+    {
+      isBusy: libraryPanel.isBusy,
+      getLoss() {
+        if (warned) return 'Your work is not remembered here, so copy it first.';
+        return editor.text().length > MAX_SAVED_TEXT ? 'The test text is over 100 KB and will be gone.' : '';
+      },
+      onOffline: sayOffline,
+      onInstall: () => openMenu(false),
+      onDismiss() {
+        $('announce').textContent = 'Install app is still in the ⋯ menu.';
+        $('more').focus();
+      },
+      onFiles: openLaunched,
+    },
+  );
   window.addEventListener('hashchange', openShared);
   return { setText };
 })();
