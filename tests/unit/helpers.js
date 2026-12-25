@@ -5,11 +5,20 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..', '..');
 
+// The file in assets/js that defines each global.
+const FILES = {
+  RegexCore: 'regex-core.js',
+  RegexRunner: 'runner.js',
+  RegexWorker: 'regex-worker.js',
+  Settings: 'settings.js',
+  Theme: 'theme.js',
+};
+
 // Runs page scripts together, the way <script> tags share globals, and returns
 // their globals.
 function loadScripts(names, { window = {}, document = {} } = {}) {
   const source = names
-    .map((name) => fs.readFileSync(path.join(ROOT, 'assets', 'js', `${name.toLowerCase()}.js`), 'utf8'))
+    .map((name) => fs.readFileSync(path.join(ROOT, 'assets', 'js', FILES[name]), 'utf8'))
     .join('\n');
   return new Function('window', 'document', `${source}\nreturn { ${names.join(', ')} };`)(window, document);
 }
