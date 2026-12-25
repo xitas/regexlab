@@ -7,7 +7,7 @@ const { loadScripts } = require('./helpers.js');
 const { RegexParse, RegexSlow } = loadScripts(['RegexParse', 'RegexSlow']);
 
 const slowParts = (source, flags = '') =>
-  RegexSlow.find(source, flags, RegexParse.parse(source, flags).tree).map(({ start, end }) => source.slice(start, end));
+  RegexSlow.scan(flags, RegexParse.parse(source, flags).tree).map(({ start, end }) => source.slice(start, end));
 
 test('finds repeats that can be slow', () => {
   for (const [source, part = source, flags] of [
@@ -61,6 +61,60 @@ test('gives no false alarms', () => {
   ]) {
     assert.deepEqual(slowParts(source), [], source);
   }
+});
+
+// Without u and v, browsers read incomplete escapes and lone brackets as plain
+// characters. Each is paired with a branch for the same characters, so it is
+// only found when its characters are the right ones.
+test('reads old ways to write characters as the browser does', () => {
+  const same = [
+    ['\\c', '\\\\c'], ['\\c1', '\\\\c1'], ['\\c{', '\\\\c\\{'], ['\\k', 'k'], ['\\k<n>', 'k<n>'], ['\\u', 'u'], ['\\u12', 'u12'],
+    ['\\u{b}', 'u\\{b\\}'], ['\\x', 'x'], ['\\x4', 'x4'], ['\\xg1', 'xg1'], ['\\p{L}', 'p\\{L\\}'], ['\\q{ab|c}', 'q\\{ab'],
+    [']', '\\]'], ['{', '\\{'], ['}', '\\}'], ['{a}', '\\{a\\}'], ['{,2}', '\\{,2\\}'],
+    ['\\1', '\\x01'], ['\\07', '\\x07'], ['\\012', '\\n'], ['\\377', '\\xff'], ['\\400', '\\x200'], ['\\8', '8'], ['\\08', '\\x008'], ['\\a', 'a'],
+    ['[\\c]', '\\\\'], ['[\\c]', 'c'], ['[\\c1]', '\\x11'], ['[\\c*]', '\\*'], ['[\\k]', 'k'], ['[\\u]', 'u'], ['[\\x]', 'x'], ['[\\07]', '\\x07'],
+    ['[\\8]', '8'], ['[\\b]', '\\x08'], ['[\\d-z]', '-'], ['[a-\\d]', '-'],
+  ];
+  for (const [old, plain] of same) {
+    const source = `(?:${old}|${plain})+`;
+    assert.deepEqual(slowParts(source), [source], source);
+  }
+  for (const [old] of same) {
+    const source = `(?:${old}|~)+`;
+    assert.deepEqual(slowParts(source), [], source);
+  }
+  assert.deepEqual(slowParts('(?<\\u{62}>\\c\\q{ab|c}){1,}&b'), []);
+  // The two halves of a character stay apart, and so do halves with u.
+  assert.deepEqual(slowParts('(?:[😀]|\\ud83d)+'), ['(?:[😀]|\\ud83d)+']);
+  assert.deepEqual(slowParts('(?:[\\ud83d\\u{de00}]|😀)+', 'u'), []);
+});
+
+test('reads classes and properties with u and v', () => {
+  for (const [source, flags] of [
+    ['(?:\\p{Lu}|A)+', 'u'],
+    ['(?:\\P{Script=Latin}|1)+', 'u'],
+    ['(?:[\\w--[a-c]]|d)+', 'v'],
+    ['(?:[\\w&&\\d]|1)+', 'v'],
+    ['(?:[^\\&\\-]|a)+', 'v'],
+    ['(?:[\\q{ab|c}&&[a-c]]|c)+', 'v'],
+  ]) {
+    assert.deepEqual(slowParts(source, flags), [source], source);
+  }
+  for (const source of ['(?:[\\w--[a-c]]|a)+', '(?:[\\w&&\\d]|a)+', '(?:[^\\&\\-]|&)+']) {
+    assert.deepEqual(slowParts(source, 'v'), [], source);
+  }
+});
+
+test('a mistake in the check means no warning and no suggestion', () => {
+  const broken = loadScripts(['RegexParse', 'RegexSlow']);
+  const { tree } = broken.RegexParse.parse('(a+)+', '');
+  assert.equal(broken.RegexSlow.find('', tree).length, 1);
+  broken.RegexParse.walk = () => {
+    throw new SyntaxError('broken');
+  };
+  assert.throws(() => broken.RegexSlow.scan('', tree), /broken/);
+  assert.equal(broken.RegexSlow.find('', tree).length, 0);
+  assert.equal(Object.keys(broken.RegexSlow.suggest('(a+)+', '')).length, 0);
 });
 
 test('stays quick for big patterns', () => {

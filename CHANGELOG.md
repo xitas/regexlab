@@ -10,6 +10,7 @@ A careful final pass: no new features.
 - Accessibility audit with axe on every screen, tab, dialog and banner, on computers and phones, in both themes: no serious or critical problems. Fixed: the previous matches stay readable while the pattern has a mistake or was stopped; the v, y and d flags are named by their visible text on phones; at 200% zoom every button of the saved patterns can be reached; the focus no longer gets lost after dismissing a message or installing.
 - Starts about six times sooner on slow connections: every script is fetched at once (about 2.8 s to be usable on a throttled "Slow 4G" connection, from 16.6 s).
 - Security: the page won't run inside another site's frame; the Content-Security-Policy is narrower (nothing allowed by default, no data: images); a test forbids turning text into markup or code.
+- Old ways to write characters, such as `\c` without a letter, no longer break the warning about slow repeats, and a mistake in that check can no longer reach the rest of the page.
 - Fuzz runs for share links, imported files and text files, and a test that records every request and finds none outside the app.
 - The app shows its version in the list of keyboard shortcuts.
 

@@ -124,7 +124,7 @@ const App = (() => {
       parsed,
       error,
       items: tree ? RegexExplain.pattern(tree) : [],
-      slow: tree ? RegexSlow.find(source, flagsNow, tree) : [],
+      slow: tree ? RegexSlow.find(flagsNow, tree) : [],
     };
     if (pointed) {
       pointed = null;
@@ -363,9 +363,9 @@ const App = (() => {
   function showSuggestion() {
     const { pattern, tip } = RegexSlow.suggest(analysis.source, analysis.flags);
     const line = $('slow-suggestion');
-    line.hidden = false;
+    line.hidden = !tip && !pattern;
     if (tip) line.textContent = tip;
-    else line.replaceChildren('Try ', TextView.element('code', '', pattern), ' instead — it matches the same text.');
+    else if (pattern) line.replaceChildren('Try ', TextView.element('code', '', pattern), ' instead — it matches the same text.');
     $('use-suggestion').hidden = pattern === undefined;
   }
 
