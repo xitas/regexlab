@@ -75,6 +75,7 @@ test('both palettes meet the contrast limits', () => {
       [['text'], ['bg', 'panel', 'field', 'chip-bg', 'button-bg', 'button-hover', 'match-bg', 'match-alt-bg'], TEXT],
       [['text-muted'], ['bg', 'panel', 'chip-bg', 'button-bg', 'seg-bg'], TEXT],
       [['gutter-text', 'removed-text'], ['bg', 'panel'], TEXT],
+      [['added-text', 'removed-text'], ['bg', 'chip-bg'], TEXT],
       [['placeholder'], ['field', 'panel'], TEXT],
       [['warn-text', 'warn-text-muted'], ['warn-bg'], TEXT],
       [['warn-text'], ['warn-button'], TEXT],

@@ -25,7 +25,7 @@
         <span class="pill" title="Your patterns and texts stay on this device."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Stays on this device</span>
       </div>
       <div class="header-actions" id="header-actions">
-        <button type="button" class="button ghost" id="saved-patterns" hidden>Saved patterns</button>
+        <button type="button" class="button ghost" id="saved-patterns" title="Saved patterns (Ctrl+S saves)" aria-expanded="false" aria-controls="library-panel"><span id="saved-patterns-label">Saved patterns</span><span class="unsaved-dot" id="unsaved-dot" hidden><span class="sr-only">, unsaved changes</span></span></button>
         <button type="button" class="button ghost" id="cheat-sheet" aria-expanded="false" aria-controls="cheat-panel">Cheat sheet</button>
         <div class="theme-switch" id="theme-switch" role="group" aria-label="Theme">
         <button type="button" data-theme-choice="system" aria-pressed="true" aria-label="System theme" title="System theme">
@@ -75,8 +75,13 @@
             <div id="more-menu" class="menu" hidden>
               <!-- On phones, app.js moves the theme switch and the line endings here. -->
               <div class="menu-item phone-only" id="menu-theme"><span aria-hidden="true">Theme</span></div>
+              <button type="button" id="menu-restore" class="menu-item" hidden>Restore my previous work</button>
+              <button type="button" id="menu-saved-patterns" class="menu-item phone-only">Saved patterns<span id="menu-unsaved" hidden>unsaved changes</span></button>
               <button type="button" id="menu-cheat-sheet" class="menu-item phone-only">Cheat sheet</button>
               <button type="button" id="menu-copy-pattern" class="menu-item phone-only">Copy pattern</button>
+              <button type="button" id="menu-code" class="menu-item">Code</button>
+              <button type="button" id="menu-share" class="menu-item" aria-keyshortcuts="Control+Shift+C Meta+Shift+C">Copy share link</button>
+              <button type="button" id="menu-shortcuts" class="menu-item" aria-keyshortcuts="Shift+Slash">Keyboard shortcuts<span class="menu-key" aria-hidden="true">?</span></button>
               <div class="menu-item phone-only" id="menu-endings"></div>
               <label class="menu-item">Time limit
                 <select id="time-limit">
@@ -89,7 +94,7 @@
               </label>
               <button type="button" id="clear" class="menu-item">Clear everything</button>
               <div id="clear-confirm" class="confirm" role="alertdialog" aria-labelledby="clear-confirm-text" hidden>
-                <p id="clear-confirm-text">Clear the pattern and texts, and forget them? They can’t be brought back.</p>
+                <p id="clear-confirm-text">Clear the pattern, texts and tests, and forget them? They can’t be brought back. Saved patterns stay.</p>
                 <button type="button" id="clear-yes" class="button small">Clear</button>
                 <button type="button" id="clear-no" class="button small ghost">Keep</button>
               </div>
@@ -103,6 +108,7 @@
           <strong id="match-count" role="status"></strong>
           <span id="group-count"></span>
           <span id="run-time"></span>
+          <span id="test-count" role="status"></span>
           <span class="status-end" id="status-end">
             <span class="endings" id="endings" role="radiogroup" aria-label="Line endings">
               <span aria-hidden="true">Line endings:</span>
@@ -129,6 +135,12 @@
         </div>
       </div>
 
+      <div class="notice" id="notice" role="status" hidden>
+        <span id="notice-text"></span>
+        <button type="button" class="button small" id="notice-restore" hidden>Restore my previous work</button>
+        <button type="button" class="button small ghost" id="notice-close">Dismiss</button>
+      </div>
+
       <div class="workbench" id="workbench">
         <aside class="column explain" id="explain" aria-labelledby="explain-title">
           <h2 class="side-title" id="explain-title">Explanation</h2>
@@ -141,19 +153,22 @@
         <section class="column middle" aria-label="Text">
           <div class="column-head">
             <div class="tabs" id="tabs" role="tablist" aria-label="What to show">
-              <button type="button" role="tab" id="tab-text" data-tab="text" aria-controls="text-panel" aria-selected="true">Test text</button>
-              <button type="button" role="tab" id="tab-replace" data-tab="replace" aria-controls="replace-panel" aria-selected="false" tabindex="-1">Replace</button>
-              <button type="button" role="tab" id="tab-split" data-tab="split" aria-controls="split-panel" aria-selected="false" tabindex="-1">Split</button>
+              <button type="button" role="tab" id="tab-text" data-tab="text" aria-controls="text-panel" aria-selected="true" title="Alt+1" aria-keyshortcuts="Alt+1"><span class="not-phone">Test text</span><span class="phone-only">Text</span></button>
+              <button type="button" role="tab" id="tab-tests" data-tab="tests" aria-controls="tests-panel" aria-selected="false" tabindex="-1" title="Alt+2" aria-keyshortcuts="Alt+2">Tests<span class="tab-count" id="tests-label"></span></button>
+              <button type="button" role="tab" id="tab-replace" data-tab="replace" aria-controls="replace-panel" aria-selected="false" tabindex="-1" title="Alt+3" aria-keyshortcuts="Alt+3">Replace</button>
+              <button type="button" role="tab" id="tab-split" data-tab="split" aria-controls="split-panel" aria-selected="false" tabindex="-1" title="Alt+4" aria-keyshortcuts="Alt+4">Split</button>
             </div>
             <button type="button" class="button small ghost" id="explain-toggle" aria-expanded="false" aria-controls="explain">Explanation</button>
           </div>
 
           <div class="panel" id="text-panel" role="tabpanel" aria-labelledby="tab-text">
             <div class="panel-bar">
-              <span class="field-label phone-only" aria-hidden="true">Test text</span>
               <span id="line-count"></span>
               <span id="save-note" hidden>over 100 KB, so not remembered</span>
-              <button type="button" class="button small" id="open-file">Open file</button>
+              <span class="bar-buttons">
+                <button type="button" class="button small ghost" id="add-to-tests" title="Adds what is selected, or the line with the caret">Add to tests</button>
+                <button type="button" class="button small" id="open-file">Open file</button>
+              </span>
               <input type="file" id="file" aria-hidden="true" tabindex="-1" hidden>
             </div>
             <p class="file-note note" id="file-note" role="status" hidden></p>
@@ -176,6 +191,18 @@
                 <p class="drop-title">Type or paste text, or drop a file here</p>
                 <button type="button" class="link" id="example">Try an example</button>
               </div>
+            </div>
+          </div>
+
+          <div class="panel" id="tests-panel" role="tabpanel" aria-labelledby="tab-tests" hidden>
+            <div class="test-add">
+              <textarea class="mono" id="new-test" rows="1" maxlength="10000" aria-label="New test string" placeholder="Add a string to test" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"></textarea>
+              <button type="button" class="button" id="add-test">Add</button>
+            </div>
+            <p class="note test-problem" id="test-problem" role="status" hidden></p>
+            <div class="test-scroller">
+              <p class="note" id="tests-empty">Collect strings that should match, and ones that should not. They are checked every time the pattern changes.</p>
+              <ol class="test-list" id="test-list"></ol>
             </div>
           </div>
 
@@ -221,6 +248,7 @@
           <div class="column-foot">
             <button type="button" class="button small" id="copy-matches">Copy matches</button>
             <button type="button" class="button small" id="copy-json">Copy as JSON</button>
+            <button type="button" class="button small" id="open-code">Code</button>
           </div>
         </section>
       </div>
@@ -232,16 +260,95 @@
       <button type="button" data-tab="replace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg>Replace</button>
       <button type="button" data-tab="explain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 7v13M12 7c-2-2-5-2.5-9-2.5V17c4 0 7 .5 9 3 2-2.5 5-3 9-3V4.5c-4 0-7 .5-9 2.5z"/></svg>Explain</button>
     </nav>
-    <section class="cheat-panel" id="cheat-panel" role="dialog" aria-labelledby="cheat-title" hidden>
+    <section class="side-panel" id="cheat-panel" role="dialog" aria-labelledby="cheat-title" hidden>
       <div class="column-head">
         <h2 id="cheat-title">Cheat sheet</h2>
         <button type="button" class="button small ghost" id="cheat-close">Close</button>
       </div>
-      <div class="cheat-search">
+      <div class="side-search">
         <input type="search" id="cheat-search" aria-label="Search the cheat sheet" placeholder="Search, such as “word” or “not”" spellcheck="false" autocomplete="off">
       </div>
       <div class="cheat-list" id="cheat-list"></div>
     </section>
+    <section class="side-panel" id="library-panel" role="dialog" aria-labelledby="library-title" hidden>
+      <div class="column-head">
+        <h2 id="library-title">Saved patterns</h2>
+        <button type="button" class="button small ghost" id="library-close">Close</button>
+      </div>
+      <div class="library-current">
+        <p id="library-state"></p>
+        <div class="library-actions">
+          <button type="button" class="button small" id="library-save">Save</button>
+          <button type="button" class="button small" id="library-save-as">Save as…</button>
+        </div>
+        <div class="library-form" id="library-form" role="group" aria-label="Save as" hidden>
+          <input type="text" id="library-name" aria-label="Name" placeholder="Name" maxlength="100" autocomplete="off">
+          <label class="check"><input type="checkbox" id="library-with-text"><span id="library-text-size"></span></label>
+          <button type="button" class="button small" id="library-confirm">Save pattern</button>
+          <button type="button" class="button small ghost" id="library-cancel">Cancel</button>
+        </div>
+        <p class="note" id="library-status" role="status"></p>
+      </div>
+      <div class="side-search">
+        <input type="search" id="library-search" aria-label="Search the saved patterns" placeholder="Search by name or pattern" spellcheck="false" autocomplete="off">
+      </div>
+      <ul class="library-list" id="library-list"></ul>
+      <div class="column-foot">
+        <button type="button" class="button small" id="library-export">Export all</button>
+        <button type="button" class="button small" id="library-import">Import</button>
+        <input type="file" id="library-file" accept=".json,application/json" aria-hidden="true" tabindex="-1" hidden>
+      </div>
+    </section>
+
+    <dialog class="dialog code-dialog" id="code-dialog" aria-labelledby="code-title">
+      <div class="dialog-head">
+        <h2 id="code-title">Code</h2>
+        <button type="button" class="button small ghost" data-close>Close</button>
+      </div>
+      <div class="tabs" id="code-tabs" role="tablist" aria-label="Language"></div>
+      <p class="note code-problem" id="code-problem"></p>
+      <div class="code-content" id="code-content" role="tabpanel">
+        <div class="code-box">
+          <pre class="mono" id="code-text" tabindex="0" role="region" aria-label="The code"></pre>
+          <button type="button" class="button small" id="copy-code">Copy code</button>
+        </div>
+        <div class="code-differences" id="code-notes"></div>
+      </div>
+    </dialog>
+
+    <dialog class="dialog" id="share-dialog" aria-labelledby="share-title" aria-describedby="share-note">
+      <div class="dialog-head">
+        <h2 id="share-title">Copy share link</h2>
+      </div>
+      <p id="share-note"></p>
+      <p class="note" id="share-contents"></p>
+      <div class="dialog-buttons">
+        <button type="button" class="button" id="share-copy">Copy link</button>
+        <button type="button" class="button ghost" data-close>Close</button>
+      </div>
+    </dialog>
+
+    <dialog class="dialog" id="shortcuts-dialog" aria-labelledby="shortcuts-title">
+      <div class="dialog-head">
+        <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+        <button type="button" class="button small ghost" data-close>Close</button>
+      </div>
+      <div class="shortcuts-scroller">
+        <table class="shortcuts">
+          <thead><tr><th scope="col">Action</th><th scope="col">Windows and Linux</th><th scope="col">Mac</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Previous or next match</th><td><kbd>Alt</kbd> + <kbd>↑</kbd> or <kbd>↓</kbd></td><td><kbd>⌥</kbd> + <kbd>↑</kbd> or <kbd>↓</kbd></td></tr>
+            <tr><th scope="row">Test text, Tests, Replace, Split</th><td><kbd>Alt</kbd> + <kbd>1</kbd> to <kbd>4</kbd></td><td><kbd>⌥</kbd> + <kbd>1</kbd> to <kbd>4</kbd></td></tr>
+            <tr><th scope="row">Save the pattern</th><td><kbd>Ctrl</kbd> + <kbd>S</kbd></td><td><kbd>⌘</kbd> + <kbd>S</kbd></td></tr>
+            <tr><th scope="row">Copy a share link</th><td><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd></td><td><kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd></td></tr>
+            <tr><th scope="row">This list</th><td><kbd>?</kbd></td><td><kbd>?</kbd></td></tr>
+            <tr><th scope="row">Close a dialog or menu</th><td><kbd>Esc</kbd></td><td><kbd>Esc</kbd></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">? doesn’t work while you type in a text box, and on a Mac neither does ⌥ with a digit, which types a character there. Escape never clears anything.</p>
+      <p class="note">Firefox on Linux may use <kbd>Alt</kbd> with a digit to switch its own tabs.</p>
+    </dialog>
     <div class="tooltip" id="tooltip" aria-hidden="true" hidden></div>
     <p class="sr-only" id="announce" aria-live="polite"></p>
   </div>
@@ -261,6 +368,13 @@
   <script src="assets/js/pattern-field.js"></script>
   <script src="assets/js/explain-panel.js"></script>
   <script src="assets/js/cheat-sheet.js"></script>
+  <script src="assets/js/library.js"></script>
+  <script src="assets/js/library-panel.js"></script>
+  <script src="assets/js/tests-panel.js"></script>
+  <script src="assets/js/share.js"></script>
+  <script src="assets/js/regex-port.js"></script>
+  <script src="assets/js/code-snippets.js"></script>
+  <script src="assets/js/code-dialog.js"></script>
   <script src="assets/js/app.js"></script>
 </body>
 </html>

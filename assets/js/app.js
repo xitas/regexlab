@@ -6,9 +6,9 @@ const App = (() => {
   const SAVE_DELAY_MS = 300;
   const BUSY_DELAY_MS = 300;
   const COPIED_MS = 1500;
-  // Longer test texts are not remembered.
-  const MAX_SAVED_TEXT = 100_000;
-  const TABS = ['text', 'matches', 'replace', 'split', 'explain'];
+  const MAX_SAVED_TEXT = Library.MAX_TEXT; // Longer test texts are not remembered.
+  const PREVIOUS_KEY = 'regexlab.previous'; // In sessionStorage.
+  const TABS = ['text', 'tests', 'matches', 'replace', 'split', 'explain'];
   // Smallest, usual and largest width of the side columns, in pixels.
   const COLUMNS = { left: { min: 180, usual: 304, max: 480 }, right: { min: 240, usual: 320, max: 640 } };
   const MIN_MIDDLE = 320;
@@ -227,6 +227,7 @@ const App = (() => {
     if (!request.pattern) {
       RegexRunner.cancel();
       showNothing();
+      showTests(null);
       return;
     }
     const busy = setTimeout(() => showStatus('Matching…'), BUSY_DELAY_MS);
@@ -236,6 +237,67 @@ const App = (() => {
     if (result.cancelled || !isCurrent(from)) return;
     showProblem(result);
     if (result.match) showResult({ ...result, ...from, text: request.text });
+    const tests = testsPanel.texts();
+    if (!result.match || !tests.length) {
+      showTests(null);
+      return;
+    }
+    const revision = testsRevision;
+    const checked = await RegexRunner.run({ pattern: request.pattern, flags: request.flags, tests }, limit);
+    if (checked.cancelled || revision !== testsRevision) return;
+    showTests(checked.tests ?? null);
+    if (checked.timedOut) showBanner({ ...checked, message: SLOW_TESTS });
+    else if (checked.error) sayAboutTests(`The tests were not run. ${checked.error.message}`);
+  }
+
+  // ===== Tests =====
+
+  const SLOW_TESTS = 'This pattern took too long on the tests, so none were run. It may be backtracking too much.';
+  let testsRevision = 0;
+  const testsPanel = TestsPanel.create($('test-list'), {
+    onChange() {
+      testsRevision++;
+      $('tests-empty').hidden = testsPanel.texts().length > 0;
+      sayAboutTests('');
+      schedule(0);
+    },
+  });
+
+  function showTests(results) {
+    const { label, status } = testsPanel.show(results);
+    $('tests-label').textContent = label && ` ${label}`;
+    $('test-count').textContent = status;
+  }
+
+  function sayAboutTests(problem) {
+    $('test-problem').textContent = problem;
+    $('test-problem').hidden = !problem;
+  }
+
+  // Adds a test. Returns whether that worked.
+  function addTest(text) {
+    const problem = testsPanel.add(text);
+    if (problem) sayAboutTests(problem);
+    return !problem;
+  }
+
+  function addTypedTest() {
+    const box = $('new-test');
+    if (addTest(box.value)) box.value = '';
+    box.focus();
+  }
+
+  // Adds what is selected in the test text, or else the line with the caret.
+  function addFromText(button) {
+    const { value, selectionStart, selectionEnd } = $('text');
+    let text = value.slice(selectionStart, selectionEnd);
+    if (!text) {
+      const from = value.lastIndexOf('\n', selectionStart - 1) + 1;
+      const to = value.indexOf('\n', selectionStart);
+      text = value.slice(from, to < 0 ? value.length : to);
+    }
+    if (!text) flash(button, 'Empty line');
+    else flash(button, addTest(withEndings(text)) ? 'Added' : 'Not added');
   }
 
   function showNothing() {
@@ -263,6 +325,11 @@ const App = (() => {
     $('pattern-error').hidden = !error;
     // The parser says where a mistake is; other errors are the engine's.
     $('pattern-error-text').textContent = (analysis.error ?? error)?.message ?? '';
+    showBanner({ timedOut, limit, message });
+    if (failed) showStatus(error ? 'No result' : 'Stopped');
+  }
+
+  function showBanner({ timedOut, limit, message }) {
     if (timedOut) {
       $('slow-title').textContent = `Stopped after ${limit} ${limit === 1 ? 'second' : 'seconds'}`;
       $('slow-message').textContent = message;
@@ -271,7 +338,6 @@ const App = (() => {
     }
     $('slow-banner').hidden = !timedOut;
     showSlowNote();
-    if (failed) showStatus(error ? 'No result' : 'Stopped');
   }
 
   function showSuggestion() {
@@ -384,20 +450,20 @@ const App = (() => {
   function setTab(next) {
     tab = next;
     $('app').dataset.tab = tab;
-    const middle = tab === 'replace' || tab === 'split' ? tab : 'text';
-    for (const button of all('[role="tab"]')) {
+    const middle = ['tests', 'replace', 'split'].includes(tab) ? tab : 'text';
+    for (const button of all('#tabs [role="tab"]')) {
       const selected = button.dataset.tab === middle;
       button.setAttribute('aria-selected', String(selected));
       button.tabIndex = selected ? 0 : -1;
       $(button.getAttribute('aria-controls')).hidden = !selected;
     }
-    const onPhone = tab === 'split' ? 'replace' : tab;
+    const onPhone = { split: 'replace', tests: 'text' }[tab] ?? tab;
     for (const button of all('.phone-tabs button')) {
       if (button.dataset.tab === onPhone) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     }
-    if (middle !== 'text') schedule(0);
-    else if (revealLater && shown) revealLater = !revealCurrent(false);
+    if (middle === 'replace' || middle === 'split') schedule(0);
+    else if (middle === 'text' && revealLater && shown) revealLater = !revealCurrent(false);
     scheduleSave();
   }
 
@@ -440,6 +506,7 @@ const App = (() => {
       ? 'Read-only, to keep the line endings · editing changes them all to LF'
       : `${TextFiles.formatSize(text.length)} · read-only, so the page stays fast`;
     $('save-note').hidden = text.length <= MAX_SAVED_TEXT;
+    $('add-to-tests').disabled = editor.isReadOnly() || !text;
   }
 
   async function openFile(file) {
@@ -520,6 +587,12 @@ const App = (() => {
 
   async function copy(button, text) {
     const said = text === null ? 'Too much to copy' : (await writeClipboard(text)) ? 'Copied' : 'Copying failed';
+    flash(button, said);
+    return said === 'Copied';
+  }
+
+  // Shows a short answer in place of a button's label.
+  function flash(button, said) {
     $('announce').textContent = said;
     button.dataset.label ??= button.textContent;
     button.textContent = said;
@@ -617,8 +690,253 @@ const App = (() => {
     },
   );
 
+  // ===== The work =====
+
+  // Everything on the page: { pattern, flags, replacement, tests, text }.
+  function currentWork() {
+    return {
+      pattern: $('pattern').value,
+      flags: flagText(),
+      replacement: $('replacement').value,
+      tests: testsPanel.tests(),
+      text: withEndings(editor.text()),
+    };
+  }
+
+  // Puts a work on the page. `newEndings` is for a text without line breaks.
+  function applyWork(work, newEndings = 'lf') {
+    $('pattern').value = work.pattern;
+    $('replacement').value = work.replacement;
+    flags.clear();
+    for (const flag of work.flags) flags.add(flag);
+    testsRevision++;
+    testsPanel.set(work.tests);
+    $('tests-empty').hidden = work.tests.length > 0;
+    sayAboutTests('');
+    $('file-note').hidden = true;
+    shown = null;
+    current = -1;
+    setText(work.text ?? '');
+    if (newEndings === 'crlf' && !editor.isExact()) {
+      endings = 'crlf';
+      showEndings();
+    }
+    showPattern();
+    // The timer waits for the caller to say which saved pattern this is.
+    schedule(0);
+  }
+
+  // ===== Saved patterns =====
+
+  const library = Library.create(() => window.localStorage);
+  const libraryPanel = LibraryPanel.create(
+    {
+      panel: $('library-panel'),
+      close: $('library-close'),
+      state: $('library-state'),
+      save: $('library-save'),
+      saveAs: $('library-save-as'),
+      form: $('library-form'),
+      name: $('library-name'),
+      withText: $('library-with-text'),
+      textSize: $('library-text-size'),
+      confirm: $('library-confirm'),
+      cancel: $('library-cancel'),
+      status: $('library-status'),
+      search: $('library-search'),
+      list: $('library-list'),
+      exportAll: $('library-export'),
+      importAll: $('library-import'),
+      file: $('library-file'),
+    },
+    {
+      library,
+      getWork: currentWork,
+      onOpen: openEntry,
+      onChange() {
+        const changed = libraryPanel.isChanged();
+        $('unsaved-dot').hidden = $('menu-unsaved').hidden = !changed;
+      },
+      onClose() {
+        $('saved-patterns').setAttribute('aria-expanded', 'false');
+        $(phone.matches ? 'more' : 'saved-patterns').focus();
+      },
+    },
+  );
+
+  function openLibrary() {
+    openMenu(false);
+    if (cheatSheet.isOpen()) cheatSheet.open(false);
+    libraryPanel.open(!libraryPanel.isOpen());
+    $('saved-patterns').setAttribute('aria-expanded', String(libraryPanel.isOpen()));
+  }
+
+  // Whether the page has something that is not in a saved pattern.
+  function hasUnsaved() {
+    if (libraryPanel.currentId()) return libraryPanel.isChanged();
+    const { pattern, replacement, tests, text } = currentWork();
+    return Boolean(pattern || replacement || tests.length || text);
+  }
+
+  function openEntry(entry) {
+    libraryPanel.refresh();
+    const unsaved = hasUnsaved();
+    if (unsaved) keepPrevious();
+    // The text on the page stays when the pattern was saved without one.
+    applyWork({ ...entry, text: entry.text ?? currentWork().text }, endings);
+    libraryPanel.setCurrent(entry.id);
+    opened();
+    libraryPanel.open(false);
+    showNotice(unsaved ? `Opened “${entry.name}”. What was here before was not saved.` : '');
+    $('pattern').focus();
+  }
+
+  function savePattern() {
+    openMenu(false);
+    if (cheatSheet.isOpen()) cheatSheet.open(false);
+    if (libraryPanel.save()) flash($('saved-patterns-label'), 'Saved');
+    $('saved-patterns').setAttribute('aria-expanded', String(libraryPanel.isOpen()));
+  }
+
+  // ===== The work before a shared link or a saved pattern was opened =====
+
+  let previous = null; // { work, endings, id, by }
+
+  // What was opened in place of the previous work, to see if it has changed.
+  const mark = () => Share.crc32(new TextEncoder().encode(JSON.stringify(currentWork())));
+
+  // Kept until this window is closed, also when the page is loaded again.
+  // Something that was only opened and not changed does not replace it.
+  function keepPrevious() {
+    if (previous?.by === mark()) return;
+    previous = { work: currentWork(), endings, id: libraryPanel.currentId() };
+    storePrevious();
+    $('menu-restore').hidden = false;
+  }
+
+  function opened() {
+    if (!previous) return;
+    previous.by = mark();
+    storePrevious();
+  }
+
+  function storePrevious() {
+    try {
+      window.sessionStorage.setItem(PREVIOUS_KEY, JSON.stringify(previous));
+    } catch {
+      // It is still kept until the page is left.
+    }
+  }
+
+  function findPrevious() {
+    try {
+      const found = JSON.parse(window.sessionStorage.getItem(PREVIOUS_KEY));
+      if (found && !Library.checkWork(found.work) && typeof found.work.text === 'string') previous = found;
+    } catch {
+      // Nothing usable.
+    }
+    $('menu-restore').hidden = !previous;
+  }
+
+  function forgetPrevious() {
+    previous = null;
+    try {
+      window.sessionStorage.removeItem(PREVIOUS_KEY);
+    } catch {
+      // Nothing was stored.
+    }
+    $('menu-restore').hidden = true;
+  }
+
+  function restorePrevious() {
+    openMenu(false);
+    const { work, endings: before, id } = previous;
+    forgetPrevious();
+    applyWork(work, before);
+    libraryPanel.setCurrent(id);
+    showNotice('');
+    $('pattern').focus();
+  }
+
+  function showNotice(text) {
+    $('notice-text').textContent = text;
+    $('notice').hidden = !text;
+    $('notice-restore').hidden = !previous;
+  }
+
+  // ===== Shared links =====
+
+  async function openShared() {
+    const data = Share.fromHash(window.location.hash);
+    if (data === null) return;
+    const [address] = window.location.href.split('#');
+    window.history.replaceState(null, '', address);
+    let work;
+    try {
+      work = await Share.decode(data);
+    } catch (error) {
+      showNotice(`${error.message} Nothing was opened.`);
+      return;
+    }
+    libraryPanel.refresh();
+    if (hasUnsaved() || libraryPanel.currentId()) keepPrevious();
+    applyWork(work);
+    libraryPanel.setCurrent(null);
+    opened();
+    showNotice('Opened from a shared link.');
+    if (!TABS.slice(0, 2).includes(tab)) setTab('text');
+  }
+
+  let shareLink = null;
+
+  // Says what the link has before it is copied. The link is made first, since a
+  // page may copy only right after a click.
+  async function openShare() {
+    leaveMenu();
+    const work = currentWork();
+    const { link, text, tooLong } = await Share.create(window.location.href, work.text ? work : { ...work, text: undefined });
+    shareLink = link;
+    $('share-copy').hidden = Boolean(tooLong);
+    $('share-copy').textContent = tooLong || text || !work.text ? 'Copy link' : 'Copy link without the test text';
+    delete $('share-copy').dataset.label;
+    $('share-note').textContent = tooLong
+      ? 'This is too long for a link, even without the test text. Save the pattern and export it instead.'
+      : 'Anyone with this link can read what is in it. It is not stored anywhere: everything is inside the link, after the #, which browsers never send to a server.';
+    const contents = ['the pattern and flags', work.replacement && 'the replacement', work.tests.length && 'the tests', text && 'the test text'].filter(Boolean);
+    const list = contents.length > 1 ? `${contents.slice(0, -1).join(', ')} and ${contents.at(-1)}` : contents[0];
+    $('share-contents').textContent = tooLong ? '' : `It has ${list}.${work.text && !text ? ' The test text is too long for a link, so it is left out.' : ''}`;
+    if (!$('share-dialog').open) $('share-dialog').showModal();
+    if (!tooLong) $('share-copy').focus();
+  }
+
+  // ===== Dialogs =====
+
+  const codeDialog = CodeDialog.create(
+    {
+      dialog: $('code-dialog'),
+      tabs: $('code-tabs'),
+      code: $('code-text'),
+      copy: $('copy-code'),
+      notes: $('code-notes'),
+      problem: $('code-problem'),
+      content: $('code-content'),
+    },
+    {
+      getWork: () => ({ ...analysis, replacement: withEndings($('replacement').value) }),
+      onCopy: copy,
+    },
+  );
+
+  // Closes the menu. A dialog gives the focus back to what had it, which must
+  // still be there.
+  function leaveMenu() {
+    if ($('more-menu').contains(document.activeElement)) $('more').focus();
+    openMenu(false);
+  }
+
   function openCheatSheet() {
     openMenu(false);
+    if (libraryPanel.isOpen()) libraryPanel.open(false);
     cheatSheet.open(!cheatSheet.isOpen());
     $('cheat-sheet').setAttribute('aria-expanded', String(cheatSheet.isOpen()));
   }
@@ -664,7 +982,9 @@ const App = (() => {
   }
 
   function clearAll() {
-    for (const key of ['pattern', 'flags', 'text', 'endings', 'replacement', 'tab', 'columns']) Settings.remove(key);
+    for (const key of ['pattern', 'flags', 'text', 'endings', 'replacement', 'tests', 'open', 'tab', 'columns']) Settings.remove(key);
+    forgetPrevious();
+    showNotice('');
     load();
     // load() asked for a save; there is nothing to remember yet.
     clearTimeout(saveTimer);
@@ -682,48 +1002,83 @@ const App = (() => {
   function save() {
     clearTimeout(saveTimer);
     saveTimer = undefined;
-    Settings.set('pattern', $('pattern').value);
-    Settings.set('flags', flagText());
-    Settings.set('replacement', $('replacement').value);
-    Settings.set('tab', tab);
-    Settings.set('columns', widths);
+    libraryPanel.refresh();
+    const values = {
+      pattern: $('pattern').value,
+      flags: flagText(),
+      replacement: $('replacement').value,
+      tests: testsPanel.tests(),
+      open: libraryPanel.currentId(),
+      tab,
+      columns: widths,
+    };
     const text = editor.text();
     // The line endings belong to the text, so they are kept or dropped with it.
-    if (text.length <= MAX_SAVED_TEXT) {
-      Settings.set('text', text);
-      Settings.set('endings', endings);
-    } else {
-      Settings.remove('text');
-      Settings.remove('endings');
+    if (text.length <= MAX_SAVED_TEXT) Object.assign(values, { text, endings });
+    else for (const key of ['text', 'endings']) Settings.remove(key);
+    const kept = Object.entries(values).map(([key, value]) => Settings.set(key, value));
+    if (kept.includes(false) && !warned) {
+      warned = true;
+      if ($('notice').hidden) showNotice('This browser’s storage is full or turned off, so your work is kept only until you leave this page.');
     }
   }
+  let warned = false;
 
   function load() {
     const string = (key, fallback = '') => {
       const value = Settings.get(key, fallback);
       return typeof value === 'string' ? value : fallback;
     };
-    $('pattern').value = string('pattern');
-    $('replacement').value = string('replacement');
-    const saved = string('flags', 'g');
-    flags.clear();
-    for (const flag of RegexCore.checkFlags(saved) ? 'g' : saved) flags.add(flag);
     const columns = Settings.get('columns');
     for (const side of ['left', 'right']) {
       setWidth(side, Number.isFinite(columns?.[side]) ? columns[side] : COLUMNS[side].usual);
     }
-    $('file-note').hidden = true;
-    shown = null;
-    current = -1;
-    setText(string('text'));
-    if (string('endings') === 'crlf' && !editor.isExact()) {
-      endings = 'crlf';
-      showEndings();
-    }
-    showPattern();
+    const savedFlags = string('flags', 'g');
+    const work = {
+      pattern: string('pattern'),
+      flags: RegexCore.checkFlags(savedFlags) ? 'g' : savedFlags,
+      replacement: string('replacement'),
+      tests: Settings.get('tests', []),
+      text: string('text'),
+    };
+    if (Library.checkWork({ ...work, pattern: '', replacement: '' })) work.tests = [];
+    applyWork(work, string('endings'));
+    libraryPanel.setCurrent(string('open'));
     const savedTab = string('tab');
     setTab(TABS.includes(savedTab) ? savedTab : 'text');
     run();
+  }
+
+  // ===== Keyboard =====
+
+  const isMac = /Mac|iPhone|iPad/.test(window.navigator.platform);
+  const isTyping = (node) => node.matches?.('input, textarea, select') || node.isContentEditable;
+
+  function openShortcuts() {
+    leaveMenu();
+    $('shortcuts-dialog').showModal();
+  }
+
+  function shortcut(event) {
+    const { key, code, altKey, shiftKey } = event;
+    const command = event.ctrlKey || event.metaKey;
+    let action;
+    if (command && !altKey && !shiftKey && key.toLowerCase() === 's') action = savePattern;
+    else if (command && !altKey && shiftKey && code === 'KeyC') action = openShare;
+    else if (altKey && !command && (key === 'ArrowUp' || key === 'ArrowDown')) action = () => step(key === 'ArrowUp' ? -1 : 1);
+    else if (altKey && !command && !shiftKey && /^Digit[1-4]$/.test(code)) {
+      // On a Mac this types a character.
+      if (isMac && isTyping(event.target)) return;
+      action = () => {
+        const next = $('tabs').children[Number(code.at(-1)) - 1].dataset.tab;
+        setTab(next);
+        // The focus must not stay in a panel that is hidden now.
+        if (!document.activeElement.offsetParent) $(`tab-${next}`).focus();
+      };
+    } else if (key === '?' && !command && !altKey && !isTyping(event.target)) action = openShortcuts;
+    if (!action) return;
+    event.preventDefault();
+    if (!document.querySelector('dialog[open]')) action();
   }
 
   // ===== Start =====
@@ -761,7 +1116,7 @@ const App = (() => {
     $('tabs').addEventListener('keydown', (event) => {
       const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
       if (!by) return;
-      const tabs = all('[role="tab"]');
+      const tabs = all('#tabs [role="tab"]').filter((node) => node.offsetParent);
       const next = tabs[(tabs.indexOf(document.activeElement) + by + tabs.length) % tabs.length];
       setTab(next.dataset.tab);
       next.focus();
@@ -772,6 +1127,38 @@ const App = (() => {
     });
 
     for (const id of ['cheat-sheet', 'menu-cheat-sheet']) $(id).addEventListener('click', openCheatSheet);
+    for (const id of ['saved-patterns', 'menu-saved-patterns']) $(id).addEventListener('click', openLibrary);
+    for (const id of ['open-code', 'menu-code']) {
+      $(id).addEventListener('click', () => {
+        leaveMenu();
+        codeDialog.open();
+      });
+    }
+    $('menu-share').addEventListener('click', openShare);
+    $('share-copy').addEventListener('click', async (event) => {
+      if (await copy(event.currentTarget, shareLink)) $('share-dialog').close();
+    });
+    $('menu-shortcuts').addEventListener('click', openShortcuts);
+    for (const button of all('dialog [data-close]')) button.addEventListener('click', () => button.closest('dialog').close());
+    // A click beside a dialog closes it.
+    for (const dialog of all('dialog')) {
+      dialog.addEventListener('pointerdown', (event) => {
+        if (event.target !== dialog) return;
+        const { left, right, top, bottom } = dialog.getBoundingClientRect();
+        const { clientX: x, clientY: y } = event;
+        if (x < left || x > right || y < top || y > bottom) dialog.close();
+      });
+    }
+    for (const id of ['notice-restore', 'menu-restore']) $(id).addEventListener('click', restorePrevious);
+    $('notice-close').addEventListener('click', () => showNotice(''));
+
+    $('add-test').addEventListener('click', addTypedTest);
+    $('new-test').addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+      event.preventDefault();
+      if ($('new-test').value) addTypedTest();
+    });
+    $('add-to-tests').addEventListener('click', (event) => addFromText(event.currentTarget));
 
     $('open-file').addEventListener('click', () => $('file').click());
     $('file').addEventListener('change', () => {
@@ -868,10 +1255,7 @@ const App = (() => {
         openFlagSheet(false);
         $('more-flags').focus();
       }
-      if (event.altKey && !event.ctrlKey && !event.metaKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
-        event.preventDefault();
-        step(event.key === 'ArrowUp' ? -1 : 1);
-      }
+      shortcut(event);
     });
     window.addEventListener('resize', () => {
       setWidth('left', widths.left);
@@ -885,5 +1269,8 @@ const App = (() => {
   showTheme();
   connect();
   load();
+  findPrevious();
+  openShared();
+  window.addEventListener('hashchange', openShared);
   return { setText };
 })();

@@ -523,7 +523,7 @@ test('has a phone layout', async ({ browser, baseURL }) => {
     const small = await page.evaluate(() =>
       [...document.querySelectorAll('button, select, input, textarea')]
         .filter((node) => node.checkVisibility())
-        .map((node) => [node.id || node.value || node.textContent, (node.closest('.pattern-field, label:has([type="radio"])') ?? node).getBoundingClientRect()])
+        .map((node) => [node.id || node.value || node.textContent, (node.closest('.pattern-field, label:has([type="radio"], [type="checkbox"])') ?? node).getBoundingClientRect()])
         .filter(([, box]) => box.width < 43.9 || box.height < 43.9)
         .map(([name]) => name),
     );
@@ -534,12 +534,12 @@ test('has a phone layout', async ({ browser, baseURL }) => {
   await expect(text(page)).toBeVisible();
   // iOS zooms in on smaller ones. This includes fields that are hidden now.
   const sizes = await page.evaluate(() =>
-    [...document.querySelectorAll('input:not([type="radio"], [type="file"]), select, textarea, [contenteditable]')].map((field) => [
+    [...document.querySelectorAll('input:not([type="radio"], [type="checkbox"], [type="file"]), select, textarea, [contenteditable]')].map((field) => [
       field.id,
       parseFloat(getComputedStyle(field).fontSize),
     ]),
   );
-  expect(sizes.map(([id]) => id)).toEqual(expect.arrayContaining(['pattern', 'text', 'replacement', 'time-limit', 'cheat-search']));
+  expect(sizes.map(([id]) => id)).toEqual(expect.arrayContaining(['pattern', 'text', 'replacement', 'time-limit', 'cheat-search', 'new-test', 'library-search', 'library-name']));
   expect(sizes.filter(([, size]) => size < 16)).toEqual([]);
   await checkSize();
 
@@ -572,6 +572,44 @@ test('has a phone layout', async ({ browser, baseURL }) => {
     await page.locator('.site-title').click();
     await expect(flag(page, 'y')).toBeHidden();
     await expect(status(page)).toHaveText('3 matches');
+  });
+
+  await test.step('the tests are next to the text', async () => {
+    await page.locator('#add-to-tests').click();
+    await page.getByRole('tab', { name: 'Tests' }).click();
+    await expect(text(page)).toBeHidden();
+    await expect(page.locator('#test-count')).toHaveText('0 of 1 test passes');
+    await page.getByLabel('What is expected').selectOption('should not match');
+    await expect(page.locator('#test-count')).toHaveText('1 of 1 test passes');
+    await expect(page.locator('#tests-label')).toHaveText('1/1');
+    await checkSize();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.getByLabel('Text of the test')).toHaveCSS('font-size', '16px');
+    await page.keyboard.press('Escape');
+    await page.getByRole('tab', { name: 'Text' }).click();
+    await expect(text(page)).toBeVisible();
+  });
+
+  await test.step('saved patterns, code, link and shortcuts are in the menu', async () => {
+    const open = async (name) => {
+      await page.getByRole('button', { name: 'More actions' }).click();
+      await page.locator('#more-menu').getByRole('button', { name }).click();
+    };
+    await open('Saved patterns');
+    await page.getByRole('button', { name: 'Save…' }).click();
+    await page.getByLabel('Name', { exact: true }).fill('Log lines');
+    await checkSize();
+    await page.getByRole('button', { name: 'Save pattern' }).click();
+    await expect(page.locator('.library-name')).toHaveText(['Log lines']);
+    await checkSize();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    for (const name of ['Code', 'Copy share link', 'Keyboard shortcuts']) {
+      await open(name);
+      await expect(page.getByRole('dialog', { name })).toBeVisible();
+      await checkSize();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog', { name })).toBeHidden();
+    }
   });
 
   await show('Matches');
