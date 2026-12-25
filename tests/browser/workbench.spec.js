@@ -390,7 +390,15 @@ test('has a phone layout', async ({ browser, baseURL }) => {
   };
 
   await expect(text(page)).toBeVisible();
-  await expect(text(page)).toHaveCSS('font-size', '14px');
+  // iOS zooms in on smaller ones. This includes fields that are hidden now.
+  const sizes = await page.evaluate(() =>
+    [...document.querySelectorAll('input:not([type="radio"], [type="file"]), select, textarea, [contenteditable]')].map((field) => [
+      field.id,
+      parseFloat(getComputedStyle(field).fontSize),
+    ]),
+  );
+  expect(sizes.map(([id]) => id)).toEqual(expect.arrayContaining(['pattern', 'text', 'replacement', 'time-limit']));
+  expect(sizes.filter(([, size]) => size < 16)).toEqual([]);
   await checkSize();
 
   await test.step('the header has only the menu, which holds the settings', async () => {
@@ -449,6 +457,7 @@ test('has a phone layout', async ({ browser, baseURL }) => {
     await pattern(page).fill('key\\d+');
     await expect(status(page)).toHaveText('3,555 matches');
     // Any difference per line would add up here.
+    await expect(text(page)).toHaveCSS('line-height', '25.5px');
     const apart = await text(page).evaluate((box) => box.scrollHeight - document.getElementById('layer').getBoundingClientRect().height);
     expect(Math.abs(apart)).toBeLessThan(1);
     await page.locator('#editor').evaluate((area) => (area.scrollTop = area.scrollHeight - 2000));

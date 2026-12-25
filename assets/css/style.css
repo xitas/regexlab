@@ -1317,9 +1317,10 @@ button.menu-item:hover {
 /* ===== Phones: one tab at a time, chosen at the bottom ===== */
 @media (max-width: 40rem) {
   :root {
-    /* 22.5px, about 1.6 times the text size. Exactly 1.6 is rounded differently
-       in the text box and the layer, which then drift apart on long texts. */
-    --row-height: 1.40625rem;
+    /* 25.5px, about 1.6 times the text size. Quarters of a pixel are exact in
+       every browser. Other heights can be rounded differently in the text box
+       and the layer, which then drift apart on long texts. */
+    --row-height: 1.59375rem;
     --side: 0.875rem;
   }
 
@@ -1573,7 +1574,12 @@ button.menu-item:hover {
     margin: 0 0.75rem 0.75rem;
   }
 
-  /* Smaller text would make some phones zoom in on the box. */
+  /* iOS zooms in on a field whose text is smaller than 16px. The layer must
+     match the text box, and the read-only text looks the same. */
+  .layer,
+  .sheet-text textarea,
+  .text-view,
+  .menu-item select,
   .replace-input textarea {
     font-size: 1rem;
   }
