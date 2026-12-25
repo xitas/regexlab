@@ -18,8 +18,10 @@ function randomizer(seed) {
   };
 }
 
+// \p{ASCII} rather than \p{L}, whose large table makes every pattern slow to
+// compile. The unit tests cover \p{L}.
 const ATOMS = ['a', 'b', 'c', '.', '\\w', '\\W', '\\d', '\\b', '\\B', '^', '$', '[ab]', '[^a]', '[]', '[^]', '😀', '[😀a]',
-  '\\n', '\\1', '\\2', '\\k<n>', '\\u{1F600}', '\\p{L}', '\\P{L}', '[\\w--a]', '[\\w&&[ab]]', '\\ud83d', ''];
+  '\\n', '\\1', '\\2', '\\k<n>', '\\u{1F600}', '\\p{ASCII}', '\\P{ASCII}', '[\\w--a]', '[\\w&&[ab]]', '\\ud83d', ''];
 const QUANTIFIERS = ['*', '+', '?', '*?', '+?', '??', '{2}', '{1,2}', '{0}', '{0,1}?'];
 const GROUPS = ['(', '(', '(?:', '(?<n>', '(?<m>', '(?=', '(?!', '(?<=', '(?<!'];
 const LETTERS = ['a', 'b', 'c', 'A', '1', ' ', '\n', '😀', '\ud83d', '\ude00', 'é'];
