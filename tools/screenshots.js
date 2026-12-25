@@ -26,7 +26,12 @@ async function main() {
           await page.screenshot({ path: file, animations: 'disabled' });
           console.log(file);
         };
-        const theme = (name) => page.getByRole('button', { name: `${name} theme` }).click();
+        const menu = page.getByRole('button', { name: 'More actions' });
+        const theme = async (name) => {
+          if (size === 'phone') await menu.click();
+          await page.getByRole('button', { name: `${name} theme` }).click();
+          if (size === 'phone') await menu.click();
+        };
 
         await page.goto(url);
         await page.getByRole('button', { name: 'Try an example' }).click();
@@ -38,6 +43,12 @@ async function main() {
         }
 
         if (size === 'phone') {
+          await menu.click();
+          await save('dark-menu');
+          await menu.click();
+          await page.getByRole('button', { name: 'More flags' }).click();
+          await save('dark-flags');
+          await page.keyboard.press('Escape');
           await page.getByRole('button', { name: 'Matches', exact: true }).click();
           await save('dark-matches');
           await page.getByRole('button', { name: 'Text', exact: true }).click();
