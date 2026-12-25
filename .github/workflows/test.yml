@@ -31,21 +31,18 @@ jobs:
     name: browser-${{ matrix.browser }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Has the browsers and their system packages, so none are downloaded.
+    container:
+      # Must match the @playwright/test version in package-lock.json.
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
+    env:
+      # Firefox refuses to start as root unless HOME is root's own.
+      HOME: /root
     strategy:
       fail-fast: false
       matrix:
         browser: [chromium, firefox]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
       - run: npm ci
-      - uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ hashFiles('package-lock.json') }}
-      # Skips the browser download when it is cached; system packages are not.
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run test:browser:${{ matrix.browser }}
