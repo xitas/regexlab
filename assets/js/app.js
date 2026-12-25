@@ -2,22 +2,655 @@
 
 // Connects the page's controls to the modules behind them.
 const App = (() => {
-  const themeButtons = document.querySelectorAll('[data-theme-choice]');
+  const RUN_DELAY_MS = 80;
+  const SAVE_DELAY_MS = 300;
+  const BUSY_DELAY_MS = 300;
+  const COPIED_MS = 1500;
+  // Longer test texts are not remembered.
+  const MAX_SAVED_TEXT = 100_000;
+  const TABS = ['text', 'matches', 'replace', 'split', 'reference'];
+  // Smallest, usual and largest width of the side columns, in pixels.
+  const COLUMNS = { left: { min: 180, usual: 304, max: 480 }, right: { min: 240, usual: 320, max: 640 } };
+  const MIN_MIDDLE = 320;
+  const EXAMPLE = {
+    pattern: String.raw`(?<date>\d{4}-\d{2}-\d{2}) (?<level>ERROR|WARN)\s+(.+)`,
+    flags: 'gm',
+    text: [
+      '2026-12-24 ERROR Payment service timed out',
+      '2026-12-24 INFO User 4821 signed in',
+      '2026-12-24 WARN Disk usage at 91%',
+      '2026-12-25 DEBUG Cache warmed in 812 ms',
+      '2026-12-25 ERROR Retry limit reached for job 77',
+      '12/25/2026 ERROR Old date format is not matched',
+    ].join('\n'),
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const all = (selector) => [...document.querySelectorAll(selector)];
+  const count = (number, one, many = `${one}s`) => `${number.toLocaleString('en')} ${number === 1 ? one : many}`;
+
+  const flags = new Set();
+  let tab = 'text';
+  let shown = null; // The matches on screen: { match, text, lines, replace, split }.
+  let current = -1;
+  let revealLater = false; // The current match changed while the text was hidden.
+
+  // ===== Theme =====
 
   function showTheme() {
-    const current = Theme.current();
-    for (const button of themeButtons) {
-      button.setAttribute('aria-pressed', String(button.dataset.themeChoice === current));
+    for (const button of all('[data-theme-choice]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.themeChoice === Theme.current()));
     }
   }
 
-  for (const button of themeButtons) {
-    button.addEventListener('click', () => {
-      Theme.choose(button.dataset.themeChoice);
-      showTheme();
+  // ===== Views =====
+
+  const editor = Editor.create(
+    { scroller: $('editor'), numbers: $('line-numbers'), layer: $('layer'), box: $('text'), view: $('large-view') },
+    () => {
+      showTextState();
+      schedule();
+    },
+  );
+  const preview = TextView.create($('replace-preview'));
+  const panel = MatchesPanel.create($('match-list'), {
+    onPick(index, byPointer) {
+      go(index, byPointer && !isPhone());
+      if (byPointer && !isPhone() && tab !== 'text') setTab('text');
+    },
+    onShow(index) {
+      go(index, false);
+      setTab('text');
+    },
+  });
+  const parts = VirtualList.create($('split-list'), (item, index) => {
+    const { split, match } = shown;
+    const group = index % (split.groupCount + 1);
+    const row = TextView.element('div', group ? 'part part-group' : 'part');
+    const piece = (index - group) / (split.groupCount + 1);
+    const name = TextView.element('span', 'part-name', group ? `group ${MatchesPanel.groupName(match, group)}` : String(piece + 1));
+    if (group) name.classList.add('group-name', `tint-${Highlight.tint(match, group)}`);
+    const value = TextView.element('span', 'value');
+    MatchesPanel.showValue(value, split.parts[index]?.replaceAll('\n', '↵'));
+    row.append(name, value);
+    item.append(row);
+  });
+
+  const isPhone = () => window.matchMedia('(max-width: 40rem)').matches;
+
+  // ===== Pattern bar =====
+
+  const flagText = () => [...'dgimsuvy'].filter((flag) => flags.has(flag)).join('');
+
+  function showPattern() {
+    const input = $('pattern');
+    // As wide as the pattern, so that "/flags" follows it.
+    input.style.width = '0';
+    input.style.width = `calc(${Math.max(input.scrollWidth, 1)}px + 3px)`;
+    if (!input.value) input.style.width = '';
+    $('flags-text').textContent = `/${flagText()}`;
+    for (const button of all('[data-flag]')) button.setAttribute('aria-pressed', String(flags.has(button.dataset.flag)));
+    $('copy-pattern').disabled = !input.value;
+  }
+
+  function toggleFlag(flag) {
+    if (!flags.delete(flag)) {
+      flags.add(flag);
+      if (flag === 'u') flags.delete('v');
+      if (flag === 'v') flags.delete('u');
+    }
+    showPattern();
+    schedule(0);
+  }
+
+  // ===== Matching =====
+
+  let runTimer;
+  function schedule(delay = RUN_DELAY_MS) {
+    clearTimeout(runTimer);
+    runTimer = setTimeout(run, delay);
+    scheduleSave();
+  }
+
+  async function run(limit) {
+    clearTimeout(runTimer);
+    const request = { pattern: $('pattern').value, flags: flagText(), text: editor.text() };
+    if (tab === 'replace') request.replacement = $('replacement').value;
+    if (tab === 'split') request.split = {};
+    if (!request.pattern) {
+      RegexRunner.cancel();
+      showNothing();
+      return;
+    }
+    const busy = setTimeout(() => showStatus('Matching…'), BUSY_DELAY_MS);
+    const result = await RegexRunner.run(request, limit);
+    clearTimeout(busy);
+    // After an edit, the next run is already on its way.
+    if (result.cancelled || request.text !== editor.text()) return;
+    showProblem(result);
+    if (result.match) showResult(request, result);
+  }
+
+  function showNothing() {
+    showProblem({});
+    shown = null;
+    current = -1;
+    editor.setMarks(null);
+    showStatus('Type a pattern to see its matches');
+    showMatches();
+    showReplace();
+    showSplit();
+  }
+
+  function showStatus(main, groups = '', time = '') {
+    $('match-count').textContent = main;
+    $('group-count').textContent = groups;
+    $('run-time').textContent = time;
+  }
+
+  // Shows an error or a timeout. The last matches stay, dimmed.
+  function showProblem({ error, timedOut, limit, message }) {
+    const failed = Boolean(error || timedOut);
+    $('app').classList.toggle('outdated', failed);
+    $('pattern').toggleAttribute('aria-invalid', Boolean(error));
+    $('pattern-error').hidden = !error;
+    $('pattern-error-text').textContent = error?.message ?? '';
+    $('slow-banner').hidden = !timedOut;
+    if (timedOut) {
+      $('slow-title').textContent = `Stopped after ${limit} ${limit === 1 ? 'second' : 'seconds'}`;
+      $('slow-message').textContent = message;
+      $('allow-longer').hidden = limit >= RegexRunner.MAX_LIMIT;
+    }
+    if (failed) showStatus(error ? 'No result' : 'Stopped');
+  }
+
+  function showResult({ text }, result) {
+    const { match } = result;
+    const previous = shown && current >= 0 ? shown.match.positions[current * shown.match.stride] : 0;
+    shown = { ...result, text, lines: Highlight.lineStarts(text) };
+    // Stays near the match that was current.
+    current = match.count ? Math.min(Highlight.firstMatchFrom(match, previous), match.count - 1) : -1;
+    editor.setMarks(match, current);
+
+    const named = match.groupLabels.filter(Boolean).length;
+    const numbered = match.groupCount - named;
+    const groups = [named && count(named, 'named group'), numbered && (named ? `${numbered} numbered` : count(numbered, 'group'))];
+    const time = match.time < 0.1 ? 'under 0.1 ms' : `${match.time < 10 ? match.time.toFixed(1) : Math.round(match.time)} ms`;
+    showStatus(
+      match.capped ? `${match.count.toLocaleString('en')}+ matches` : count(match.count, 'match', 'matches'),
+      groups.filter(Boolean).join(' · ') || 'no groups',
+      `${time} · ${result.unprotected ? 'on this page, unprotected' : 'in background'}`,
+    );
+    $('run-time').title = result.unprotected ? result.message : '';
+    showMatches();
+    showReplace();
+    showSplit();
+  }
+
+  // ===== Matches =====
+
+  function showMatches() {
+    const match = shown?.match ?? null;
+    panel.set(match, shown?.text ?? '', shown?.lines ?? [0], current);
+    $('match-note').textContent = match?.note ?? '';
+    $('match-note').hidden = !match?.note;
+    $('match-empty').hidden = Boolean(match?.count);
+    $('match-empty').textContent = match ? 'No matches in this text.' : 'Matches will appear here.';
+    $('copy-matches').disabled = $('copy-json').disabled = !match?.count;
+    showPosition();
+  }
+
+  function showPosition() {
+    const total = shown?.match.count ?? 0;
+    $('position').textContent = total ? `${(current + 1).toLocaleString('en')} of ${total.toLocaleString('en')}` : '0 of 0';
+    $('previous').disabled = $('next').disabled = total === 0;
+  }
+
+  // Makes a match current and scrolls to it.
+  function go(index, select) {
+    current = index;
+    panel.select(current);
+    showPosition();
+    // After an edit these positions no longer fit the text.
+    if (shown.text !== editor.text()) return;
+    editor.setMarks(shown.match, current);
+    revealLater = !revealCurrent(select);
+  }
+
+  function revealCurrent(select) {
+    if ($('text-panel').hidden || !$('text-panel').offsetParent) return false;
+    const at = current * shown.match.stride;
+    editor.reveal(shown.match.positions[at], shown.match.positions[at + 1], select);
+    return true;
+  }
+
+  function step(by) {
+    if (!shown?.match.count) return;
+    go((current + by + shown.match.count) % shown.match.count, false);
+  }
+
+  // ===== Replace and Split =====
+
+  function showReplace() {
+    const replace = tab === 'replace' ? shown?.replace : undefined;
+    $('copy-replaced').disabled = replace?.text === undefined;
+    $('replace-status').textContent =
+      replace?.error?.message ??
+      (replace
+        ? count(replace.count, 'replacement') + (replace.capped ? ', the first 10,000 marked' : '')
+        : 'The result will appear here.');
+    if (replace?.text === undefined) preview.setText('');
+    else preview.setText(replace.text, Highlight.replacementMarks(replace));
+  }
+
+  function showSplit() {
+    const split = tab === 'split' ? shown?.split : undefined;
+    $('copy-split').disabled = !split?.parts;
+    $('split-status').textContent =
+      split?.error?.message ??
+      (split ? (split.capped ? 'The first 10,000 parts' : count(split.parts.length, 'part')) : 'The parts will appear here.');
+    parts.set(split?.parts?.length ?? 0);
+  }
+
+  // ===== Tabs =====
+
+  // On a phone every tab is a screen of its own. On wider screens Matches and
+  // Reference have their own columns, so there they mean the text.
+  function setTab(next) {
+    tab = next;
+    $('app').dataset.tab = tab;
+    const middle = tab === 'replace' || tab === 'split' ? tab : 'text';
+    for (const button of all('[role="tab"]')) {
+      const selected = button.dataset.tab === middle;
+      button.setAttribute('aria-selected', String(selected));
+      button.tabIndex = selected ? 0 : -1;
+      $(button.getAttribute('aria-controls')).hidden = !selected;
+    }
+    const onPhone = tab === 'split' ? 'replace' : tab;
+    for (const button of all('.phone-tabs button')) {
+      if (button.dataset.tab === onPhone) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    }
+    if (middle !== 'text') schedule(0);
+    else if (revealLater && shown) revealLater = !revealCurrent(false);
+    scheduleSave();
+  }
+
+  // ===== The test text =====
+
+  function setText(text, options) {
+    editor.setText(text.replace(/\r\n?/g, '\n'), options);
+    showTextState();
+  }
+
+  function showTextState() {
+    const text = editor.text();
+    $('line-count').textContent = count(editor.lineCount(), 'line');
+    $('drop-hint').hidden = text !== '';
+    $('large-bar').hidden = !editor.isLarge();
+    $('large-size').textContent = `${TextFiles.formatSize(text.length)} · read-only, so the page stays fast`;
+    $('save-note').hidden = text.length <= MAX_SAVED_TEXT;
+  }
+
+  async function openFile(file) {
+    const note = $('file-note');
+    const refuse = (reason) => {
+      note.textContent = `“${file.name}” ${reason}.`;
+      note.hidden = false;
+    };
+    const tooLong = 'is over the 5 MB limit';
+    // One character takes at most four bytes.
+    if (file.size > 4 * RegexCore.MAX_TEXT) return refuse(tooLong);
+    let bytes;
+    try {
+      bytes = new Uint8Array(await file.arrayBuffer());
+    } catch {
+      return refuse('could not be read');
+    }
+    const decoded = TextFiles.decode(bytes);
+    if (!decoded.ok) return refuse(decoded.message);
+    if (decoded.text.length > RegexCore.MAX_TEXT) return refuse(tooLong);
+    const notes = [`${file.name} · ${decoded.encoding}`, decoded.note];
+    if (decoded.text.includes('\r')) notes.push('Line breaks are read as \\n.');
+    note.textContent = notes.filter(Boolean).join(' · ');
+    note.hidden = false;
+    setText(decoded.text);
+    setTab('text');
+    schedule(0);
+  }
+
+  // Dropping a file anywhere else must not make the browser leave the page.
+  function allowDrops() {
+    const pane = $('text-panel');
+    const hasFile = (event) => event.dataTransfer?.types.includes('Files');
+    document.addEventListener('dragover', (event) => {
+      if (!hasFile(event)) return;
+      event.preventDefault();
+      const inside = pane.contains(event.target);
+      event.dataTransfer.dropEffect = inside ? 'copy' : 'none';
+      pane.classList.toggle('drop-target', inside);
+    });
+    document.addEventListener('dragleave', (event) => {
+      if (!event.relatedTarget) pane.classList.remove('drop-target');
+    });
+    document.addEventListener('drop', (event) => {
+      if (!hasFile(event)) return;
+      event.preventDefault();
+      pane.classList.remove('drop-target');
+      if (pane.contains(event.target) && event.dataTransfer.files[0]) openFile(event.dataTransfer.files[0]);
     });
   }
 
+  // ===== Names of groups under the pointer =====
+
+  function markAt(event) {
+    const marks = document.elementsFromPoint(event.clientX, event.clientY);
+    return {
+      match: marks.find((node) => node.dataset.match)?.dataset.match,
+      groups: marks.find((node) => node.dataset.groups)?.dataset.groups,
+    };
+  }
+
+  function showTooltip(event) {
+    const tooltip = $('tooltip');
+    const { match, groups } = markAt(event);
+    tooltip.hidden = match === undefined || !shown;
+    if (tooltip.hidden) return;
+    const names = (groups?.split(' ') ?? []).map(Number).map((group) => {
+      const label = shown.match.groupLabels[group - 1];
+      return label ? `group ${group} “${label}”` : `group ${group}`;
+    });
+    tooltip.textContent = [`Match ${Number(match) + 1}`, ...names].join(' · ');
+    const left = Math.min(event.clientX + 12, window.innerWidth - tooltip.offsetWidth - 8);
+    const below = event.clientY + 20;
+    const fits = below + tooltip.offsetHeight < window.innerHeight;
+    tooltip.style.left = `${Math.max(8, left)}px`;
+    tooltip.style.top = `${fits ? below : event.clientY - tooltip.offsetHeight - 12}px`;
+  }
+
+  // ===== Copying =====
+
+  async function copy(button, text) {
+    const said = text === null ? 'Too much to copy' : (await writeClipboard(text)) ? 'Copied' : 'Copying failed';
+    $('announce').textContent = said;
+    button.dataset.label ??= button.textContent;
+    button.textContent = said;
+    clearTimeout(Number(button.dataset.timer));
+    button.dataset.timer = setTimeout(() => {
+      button.textContent = button.dataset.label;
+      $('announce').textContent = '';
+    }, COPIED_MS);
+  }
+
+  async function writeClipboard(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Not available on this page or in this browser; the old way may work.
+    }
+    const focused = document.activeElement;
+    const box = TextView.element('textarea', 'sr-only');
+    box.value = text;
+    document.body.append(box);
+    box.select();
+    const copied = document.execCommand('copy');
+    box.remove();
+    focused?.focus();
+    return copied;
+  }
+
+  // The pattern as it is written in JavaScript code.
+  function patternLiteral() {
+    const { regex } = RegexCore.compile($('pattern').value, flagText());
+    return regex ? String(regex) : `/${$('pattern').value}/${flagText()}`;
+  }
+
+  // ===== Columns =====
+
+  const widths = { left: COLUMNS.left.usual, right: COLUMNS.right.usual };
+
+  function setWidth(side, width) {
+    const { min, max } = COLUMNS[side];
+    const other = side === 'left' ? widths.right : widths.left;
+    const room = $('workbench').clientWidth - other - MIN_MIDDLE;
+    widths[side] = Math.round(Math.max(min, Math.min(max, room, width)));
+    $('workbench').style.setProperty(`--${side}-width`, `${widths[side]}px`);
+    const handle = $(`resize-${side}`);
+    handle.setAttribute('aria-valuemin', min);
+    handle.setAttribute('aria-valuemax', max);
+    handle.setAttribute('aria-valuenow', widths[side]);
+  }
+
+  function makeResizable(side) {
+    const handle = $(`resize-${side}`);
+    const outwards = side === 'left' ? 1 : -1;
+    handle.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      handle.setPointerCapture(event.pointerId);
+      const startX = event.clientX;
+      const startWidth = widths[side];
+      const move = (moved) => setWidth(side, startWidth + outwards * (moved.clientX - startX));
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener(
+        'lostpointercapture',
+        () => {
+          handle.removeEventListener('pointermove', move);
+          scheduleSave();
+        },
+        { once: true },
+      );
+    });
+    handle.addEventListener('keydown', (event) => {
+      const { min, max } = COLUMNS[side];
+      const width = {
+        ArrowLeft: widths[side] - outwards * 16,
+        ArrowRight: widths[side] + outwards * 16,
+        Home: min,
+        End: max,
+      }[event.key];
+      if (width === undefined) return;
+      event.preventDefault();
+      setWidth(side, width);
+      scheduleSave();
+    });
+  }
+
+  // ===== Menu =====
+
+  function openMenu(open) {
+    $('more-menu').hidden = !open;
+    $('more').setAttribute('aria-expanded', String(open));
+    $('clear-confirm').hidden = true;
+  }
+
+  function clearAll() {
+    for (const key of ['pattern', 'flags', 'text', 'replacement', 'tab', 'columns']) Settings.remove(key);
+    load();
+    // load() asked for a save; there is nothing to remember yet.
+    clearTimeout(saveTimer);
+    $('pattern').focus();
+  }
+
+  // ===== Remembering =====
+
+  let saveTimer;
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, SAVE_DELAY_MS);
+  }
+
+  function save() {
+    clearTimeout(saveTimer);
+    saveTimer = undefined;
+    Settings.set('pattern', $('pattern').value);
+    Settings.set('flags', flagText());
+    Settings.set('replacement', $('replacement').value);
+    Settings.set('tab', tab);
+    Settings.set('columns', widths);
+    const text = editor.text();
+    if (text.length <= MAX_SAVED_TEXT) Settings.set('text', text);
+    else Settings.remove('text');
+  }
+
+  function load() {
+    const string = (key, fallback = '') => {
+      const value = Settings.get(key, fallback);
+      return typeof value === 'string' ? value : fallback;
+    };
+    $('pattern').value = string('pattern');
+    $('replacement').value = string('replacement');
+    const saved = string('flags', 'g');
+    flags.clear();
+    for (const flag of RegexCore.checkFlags(saved) ? 'g' : saved) flags.add(flag);
+    const columns = Settings.get('columns');
+    for (const side of ['left', 'right']) {
+      setWidth(side, Number.isFinite(columns?.[side]) ? columns[side] : COLUMNS[side].usual);
+    }
+    $('file-note').hidden = true;
+    shown = null;
+    current = -1;
+    setText(string('text'));
+    showPattern();
+    const savedTab = string('tab');
+    setTab(TABS.includes(savedTab) ? savedTab : 'text');
+    run();
+  }
+
+  // ===== Start =====
+
+  function connect() {
+    for (const button of all('[data-theme-choice]')) {
+      button.addEventListener('click', () => {
+        Theme.choose(button.dataset.themeChoice);
+        showTheme();
+      });
+    }
+
+    $('pattern').addEventListener('input', () => {
+      showPattern();
+      schedule();
+    });
+    // The whole field looks like one text box.
+    $('pattern-field').addEventListener('pointerdown', (event) => {
+      if (event.target === $('pattern')) return;
+      event.preventDefault();
+      $('pattern').focus();
+    });
+    for (const button of all('[data-flag]')) button.addEventListener('click', () => toggleFlag(button.dataset.flag));
+    $('copy-pattern').addEventListener('click', (event) => copy(event.currentTarget, patternLiteral()));
+    $('allow-longer').addEventListener('click', () => {
+      $('slow-banner').hidden = true;
+      $('pattern').focus();
+      run(RegexRunner.MAX_LIMIT);
+    });
+
+    for (const button of all('button[data-tab]')) button.addEventListener('click', () => setTab(button.dataset.tab));
+    $('tabs').addEventListener('keydown', (event) => {
+      const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+      if (!by) return;
+      const tabs = all('[role="tab"]');
+      const next = tabs[(tabs.indexOf(document.activeElement) + by + tabs.length) % tabs.length];
+      setTab(next.dataset.tab);
+      next.focus();
+    });
+    $('reference-toggle').addEventListener('click', () => {
+      const open = $('app').classList.toggle('reference-open');
+      $('reference-toggle').setAttribute('aria-expanded', String(open));
+    });
+
+    $('open-file').addEventListener('click', () => $('file').click());
+    $('file').addEventListener('change', () => {
+      if ($('file').files[0]) openFile($('file').files[0]);
+      $('file').value = '';
+    });
+    $('edit-large').addEventListener('click', () => {
+      setText(editor.text(), { editable: true });
+      if (shown) editor.setMarks(shown.match, current);
+      $('text').focus();
+    });
+    $('example').addEventListener('click', () => {
+      $('pattern').value = EXAMPLE.pattern;
+      flags.clear();
+      for (const flag of EXAMPLE.flags) flags.add(flag);
+      showPattern();
+      setText(EXAMPLE.text);
+      schedule(0);
+    });
+    allowDrops();
+
+    const pane = $('text-panel');
+    pane.addEventListener('pointermove', showTooltip);
+    for (const type of ['pointerleave', 'wheel', 'keydown']) {
+      pane.addEventListener(type, () => ($('tooltip').hidden = true), { passive: true });
+    }
+    pane.addEventListener('click', (event) => {
+      const { match } = markAt(event);
+      if (match === undefined || !shown || shown.text !== editor.text()) return;
+      current = Number(match);
+      editor.setMarks(shown.match, current);
+      panel.select(current);
+      showPosition();
+    });
+
+    $('previous').addEventListener('click', () => step(-1));
+    $('next').addEventListener('click', () => step(1));
+    $('copy-matches').addEventListener('click', (event) =>
+      copy(event.currentTarget, MatchesPanel.toText(shown.match, shown.text)),
+    );
+    $('copy-json').addEventListener('click', (event) =>
+      copy(event.currentTarget, MatchesPanel.toJson(shown.match, shown.text)),
+    );
+    $('replacement').addEventListener('input', () => schedule());
+    $('copy-replaced').addEventListener('click', (event) => copy(event.currentTarget, shown.replace.text));
+    $('copy-split').addEventListener('click', (event) =>
+      copy(event.currentTarget, JSON.stringify(shown.split.parts.map((part) => part ?? null), null, 2)),
+    );
+
+    makeResizable('left');
+    makeResizable('right');
+
+    $('more').addEventListener('click', () => openMenu($('more-menu').hidden));
+    $('time-limit').value = String(RegexRunner.timeLimit());
+    $('time-limit').addEventListener('change', () => {
+      RegexRunner.setTimeLimit(Number($('time-limit').value));
+      schedule(0);
+    });
+    $('clear').addEventListener('click', () => {
+      $('clear-confirm').hidden = false;
+      $('clear-no').focus();
+    });
+    $('clear-no').addEventListener('click', () => {
+      $('clear-confirm').hidden = true;
+      $('clear').focus();
+    });
+    $('clear-yes').addEventListener('click', () => {
+      openMenu(false);
+      clearAll();
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (!event.target.closest('.more')) openMenu(false);
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !$('more-menu').hidden) {
+        openMenu(false);
+        $('more').focus();
+      }
+      if (event.altKey && !event.ctrlKey && !event.metaKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+        event.preventDefault();
+        step(event.key === 'ArrowUp' ? -1 : 1);
+      }
+    });
+    window.addEventListener('resize', () => {
+      setWidth('left', widths.left);
+      setWidth('right', widths.right);
+    });
+    window.addEventListener('pagehide', () => saveTimer && save());
+  }
+
   showTheme();
-  return { showTheme };
+  connect();
+  load();
+  return { setText };
 })();

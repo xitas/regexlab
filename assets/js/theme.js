@@ -1,10 +1,12 @@
 'use strict';
 
-// Theme choice. "system" leaves <html> unmarked, so the stylesheet follows the
-// operating system, including when it changes while the page is open.
+// Theme choice. <html data-theme> holds the theme shown, light or dark, and
+// data-theme-pref the choice. "system" follows the operating system, including
+// when it changes while the page is open.
 const Theme = (() => {
   const CHOICES = ['system', 'light', 'dark'];
   const KEY = 'theme';
+  const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
 
   function current() {
     const saved = Settings.get(KEY);
@@ -13,9 +15,10 @@ const Theme = (() => {
 
   function apply() {
     const choice = current();
-    const root = document.documentElement;
-    if (choice === 'system') delete root.dataset.theme;
-    else root.dataset.theme = choice;
+    const { dataset } = document.documentElement;
+    dataset.themePref = choice;
+    if (choice === 'system') dataset.theme = systemDark.matches ? 'dark' : 'light';
+    else dataset.theme = choice;
   }
 
   function choose(choice) {
@@ -24,6 +27,7 @@ const Theme = (() => {
     apply();
   }
 
+  systemDark.addEventListener('change', apply);
   apply();
   return { current, choose };
 })();
