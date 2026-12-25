@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'; worker-src 'self' blob:; manifest-src 'self'">
   <meta name="referrer" content="no-referrer">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark light">
   <title>RegexLab</title>
   <meta name="description" content="A regular expression tester that runs entirely in your browser.">
@@ -24,10 +24,10 @@
         <h1 class="site-title">RegexLab</h1>
         <span class="pill" title="Your patterns and texts stay on this device."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Stays on this device</span>
       </div>
-      <div class="header-actions">
+      <div class="header-actions" id="header-actions">
         <button type="button" class="button ghost" id="saved-patterns" hidden>Saved patterns</button>
         <button type="button" class="button ghost" id="cheat-sheet" hidden>Cheat sheet</button>
-        <div class="theme-switch" role="group" aria-label="Theme">
+        <div class="theme-switch" id="theme-switch" role="group" aria-label="Theme">
         <button type="button" data-theme-choice="system" aria-pressed="true" aria-label="System theme" title="System theme">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
         </button>
@@ -43,7 +43,8 @@
 
     <main id="main">
       <section class="pattern-bar" aria-label="Pattern">
-        <div class="pattern-row">
+        <div class="pattern-row" id="pattern-row">
+          <label class="field-label phone-only" for="pattern">Pattern</label>
           <div class="pattern-field mono" id="pattern-field">
             <span class="slash" aria-hidden="true">/</span>
             <input type="text" id="pattern" aria-label="Pattern" aria-describedby="pattern-error" placeholder="pattern" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off">
@@ -55,14 +56,22 @@
             <button type="button" class="flag mono" data-flag="m" aria-pressed="false" aria-label="m, multiline: ^ and $ match at every line" title="multiline: ^ and $ match at every line">m</button>
             <button type="button" class="flag mono" data-flag="s" aria-pressed="false" aria-label="s, dot all: . also matches line breaks" title="dot all: . also matches line breaks">s</button>
             <button type="button" class="flag mono" data-flag="u" aria-pressed="false" aria-label="u, unicode: whole characters, \p{…}" title="unicode: whole characters, \p{…}">u</button>
-            <button type="button" class="flag mono" data-flag="v" aria-pressed="false" aria-label="v, unicode sets: like u, with set operations in […]" title="unicode sets: like u, with set operations in […]">v</button>
-            <button type="button" class="flag mono" data-flag="y" aria-pressed="false" aria-label="y, sticky: each match starts where the last one ended" title="sticky: each match starts where the last one ended">y</button>
-            <button type="button" class="flag mono" data-flag="d" aria-pressed="false" aria-label="d, indices: also reports group positions in code" title="indices: also reports group positions in code">d</button>
+            <button type="button" class="flag phone-only" id="more-flags" aria-label="More flags" title="More flags" aria-expanded="false" aria-controls="flag-sheet">⋯</button>
+            <!-- On phones these open from the button before. -->
+            <div class="flag-sheet" id="flag-sheet">
+              <button type="button" class="flag mono" data-flag="v" aria-pressed="false" aria-label="v, unicode sets: like u, with set operations in […]" title="unicode sets: like u, with set operations in […]">v<span class="flag-note">unicode sets</span></button>
+              <button type="button" class="flag mono" data-flag="y" aria-pressed="false" aria-label="y, sticky: each match starts where the last one ended" title="sticky: each match starts where the last one ended">y<span class="flag-note">sticky</span></button>
+              <button type="button" class="flag mono" data-flag="d" aria-pressed="false" aria-label="d, indices: also reports group positions in code" title="indices: also reports group positions in code">d<span class="flag-note">indices</span></button>
+            </div>
           </div>
           <button type="button" class="button" id="copy-pattern">Copy</button>
-          <div class="more">
+          <div class="more" id="more-holder">
             <button type="button" id="more" class="icon-button" aria-label="More actions" title="More actions" aria-expanded="false" aria-controls="more-menu">⋯</button>
             <div id="more-menu" class="menu" hidden>
+              <!-- On phones, app.js moves the theme switch and the line endings here. -->
+              <div class="menu-item phone-only" id="menu-theme"><span aria-hidden="true">Theme</span></div>
+              <button type="button" id="menu-copy-pattern" class="menu-item phone-only">Copy pattern</button>
+              <div class="menu-item phone-only" id="menu-endings"></div>
               <label class="menu-item">Time limit
                 <select id="time-limit">
                   <option value="0.25">0.25 s</option>
@@ -78,25 +87,16 @@
                 <button type="button" id="clear-yes" class="button small">Clear</button>
                 <button type="button" id="clear-no" class="button small ghost">Keep</button>
               </div>
+              <p class="menu-note note phone-only">Your patterns and texts stay on this device.</p>
             </div>
           </div>
         </div>
         <p class="pattern-error" id="pattern-error" role="status" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.01"/></svg><span id="pattern-error-text"></span></p>
-        <div class="banner" id="slow-banner" role="status" hidden>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>
-          <div class="banner-text">
-            <p class="banner-title" id="slow-title"></p>
-            <p class="note" id="slow-message"></p>
-            <!-- Step 3 puts a suggestion for a faster pattern here. -->
-            <div id="slow-suggestion" hidden></div>
-          </div>
-          <button type="button" class="button" id="allow-longer">Allow 5 s</button>
-        </div>
         <p class="status-line">
           <strong id="match-count" role="status"></strong>
           <span id="group-count"></span>
           <span id="run-time"></span>
-          <span class="status-end">
+          <span class="status-end" id="status-end">
             <span class="endings" id="endings" role="radiogroup" aria-label="Line endings">
               <span aria-hidden="true">Line endings:</span>
               <span class="segmented">
@@ -105,11 +105,23 @@
               </span>
             </span>
             <span id="other-endings" hidden></span>
+            <span class="phone-only" id="crlf-on" hidden>CRLF</span>
             <span class="engine">JavaScript (your browser)</span>
           </span>
         </p>
         <p class="note endings-tip" id="endings-tip" hidden>Tip: in JavaScript, <code>$</code> with flag m also matches before <code>\r</code>, so Windows line endings need no <code>\r?</code> here. Many other languages do need <code>\r?$</code>.</p>
       </section>
+
+      <div class="banner" id="slow-banner" role="alert" hidden>
+        <p class="banner-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.01"/></svg><span id="slow-title"></span></p>
+        <p class="banner-message" id="slow-message"></p>
+        <!-- Step 3 puts a suggestion for a faster pattern here. -->
+        <p class="banner-message" id="slow-suggestion" hidden></p>
+        <div class="banner-buttons">
+          <button type="button" class="button banner-primary" id="use-suggestion" hidden>Use suggestion</button>
+          <button type="button" class="button" id="allow-longer">Allow 5 s</button>
+        </div>
+      </div>
 
       <div class="workbench" id="workbench">
         <aside class="column reference" id="reference" aria-labelledby="reference-title">
@@ -166,6 +178,7 @@
 
           <div class="panel" id="text-panel" role="tabpanel" aria-labelledby="tab-text">
             <div class="panel-bar">
+              <span class="field-label phone-only" aria-hidden="true">Test text</span>
               <span id="line-count"></span>
               <span id="save-note" hidden>over 100 KB, so not remembered</span>
               <button type="button" class="button small" id="open-file">Open file</button>
@@ -242,10 +255,10 @@
     </main>
 
     <nav class="phone-tabs" aria-label="Show">
-      <button type="button" data-tab="text">Text</button>
-      <button type="button" data-tab="matches">Matches</button>
-      <button type="button" data-tab="replace">Replace</button>
-      <button type="button" data-tab="reference">Reference</button>
+      <button type="button" data-tab="text"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Text</button>
+      <button type="button" data-tab="matches"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>Matches</button>
+      <button type="button" data-tab="replace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg>Replace</button>
+      <button type="button" data-tab="reference"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 7v13M12 7c-2-2-5-2.5-9-2.5V17c4 0 7 .5 9 3 2-2.5 5-3 9-3V4.5c-4 0-7 .5-9 2.5z"/></svg>Reference</button>
     </nav>
     <div class="tooltip" id="tooltip" aria-hidden="true" hidden></div>
     <p class="sr-only" id="announce" aria-live="polite"></p>

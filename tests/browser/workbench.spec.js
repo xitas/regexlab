@@ -241,7 +241,23 @@ test('uses the line endings of the file', async ({ page }) => {
   });
 });
 
+// The message about a slow pattern, the same on every screen size.
+async function expectBanner(page) {
+  const banner = page.getByRole('alert');
+  await expect(banner).toContainText('This pattern took too long on this text. It may be backtracking too much.');
+  await expect(banner).toHaveCSS('background-color', 'rgb(58, 47, 34)');
+  await expect(banner.getByRole('button')).toHaveText(['Allow 5 s']);
+  const box = await banner.boundingBox();
+  const bar = await page.locator('.pattern-bar').boundingBox();
+  const below = await page.locator('#workbench').boundingBox();
+  expect(box.y).toBeGreaterThan(bar.y + bar.height);
+  expect(below.y).toBeGreaterThan(box.y + box.height);
+  expect((await banner.getByRole('button').boundingBox()).height).toBeGreaterThanOrEqual(43.9);
+  return { box, bar };
+}
+
 test('stops slow patterns and can allow more time once', async ({ page }) => {
+  await page.getByRole('button', { name: 'Dark theme' }).click();
   await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByLabel('Time limit').selectOption('0.25 s');
   await page.keyboard.press('Escape');
@@ -250,7 +266,7 @@ test('stops slow patterns and can allow more time once', async ({ page }) => {
   await expect(status(page)).toHaveText('1 match');
   await pattern(page).fill('(a+)+$');
   await expect(page.locator('#slow-title')).toHaveText('Stopped after 0.25 seconds');
-  await expect(page.locator('#slow-banner')).toContainText('It may be backtracking too much.');
+  await expectBanner(page);
   await expect(marked(page).first()).toHaveCSS('opacity', '0.45');
 
   await page.getByRole('button', { name: 'Allow 5 s' }).click();
@@ -374,7 +390,47 @@ test('has a phone layout', async ({ browser, baseURL }) => {
   };
 
   await expect(text(page)).toBeVisible();
+  // iOS zooms in on smaller ones. This includes fields that are hidden now.
+  const sizes = await page.evaluate(() =>
+    [...document.querySelectorAll('input:not([type="radio"], [type="file"]), select, textarea, [contenteditable]')].map((field) => [
+      field.id,
+      parseFloat(getComputedStyle(field).fontSize),
+    ]),
+  );
+  expect(sizes.map(([id]) => id)).toEqual(expect.arrayContaining(['pattern', 'text', 'replacement', 'time-limit']));
+  expect(sizes.filter(([, size]) => size < 16)).toEqual([]);
   await checkSize();
+
+  await test.step('the header has only the menu, which holds the settings', async () => {
+    await expect(page.locator('.site-header button:visible')).toHaveCount(1);
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('button', { name: 'Dark theme' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.getByRole('button', { name: 'Copy pattern' })).toBeEnabled();
+    await page.locator('#endings').getByText('CRLF').click();
+    await expect(page.locator('#crlf-on')).toBeVisible();
+    await page.locator('#endings').getByText('LF', { exact: true }).click();
+    await page.getByLabel('Time limit').selectOption('0.25 s');
+    await checkSize();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#more-menu')).toBeHidden();
+  });
+
+  await test.step('the less common flags open from a button', async () => {
+    await expect(flag(page, 'y')).toBeHidden();
+    await page.getByRole('button', { name: 'More flags' }).click();
+    await checkSize();
+    await flag(page, 'y').click();
+    await page.keyboard.press('Escape');
+    await expect(flag(page, 'y')).toBeHidden();
+    const more = page.getByRole('button', { name: 'More flags, on: y' });
+    await expect(more).toHaveClass(/flag-on/);
+    await more.click();
+    await flag(page, 'y').click();
+    await page.locator('.site-title').click();
+    await expect(flag(page, 'y')).toBeHidden();
+    await expect(status(page)).toHaveText('3 matches');
+  });
 
   await show('Matches');
   await expect(text(page)).toBeHidden();
@@ -393,5 +449,37 @@ test('has a phone layout', async ({ browser, baseURL }) => {
 
   await show('Reference');
   await expect(page.getByRole('heading', { name: 'Quick reference' })).toBeVisible();
+
+  await test.step('highlights stay on a long text', async () => {
+    await show('Text');
+    const lines = Array.from({ length: 4000 }, (_, i) => (i % 9 ? `${i} key${i} ${'word '.repeat(i % 12)}` : ''));
+    await page.locator('#file').setInputFiles({ name: 'a.txt', mimeType: 'text/plain', buffer: Buffer.from(lines.join('\n')) });
+    await pattern(page).fill('key\\d+');
+    await expect(status(page)).toHaveText('3,555 matches');
+    // Any difference per line would add up here.
+    await expect(text(page)).toHaveCSS('line-height', '25.5px');
+    const apart = await text(page).evaluate((box) => box.scrollHeight - document.getElementById('layer').getBoundingClientRect().height);
+    expect(Math.abs(apart)).toBeLessThan(1);
+    await page.locator('#editor').evaluate((area) => (area.scrollTop = area.scrollHeight - 2000));
+    await expectAligned(page);
+  });
+
+  await test.step('a slow pattern', async () => {
+    await text(page).fill(`${'a'.repeat(40)}!`);
+    await pattern(page).fill('(a+)+$');
+    await expect(page.locator('#slow-title')).toHaveText('Stopped after 0.25 seconds');
+    const { box, bar } = await expectBanner(page);
+    expect([box.x, box.width]).toEqual([bar.x, bar.width]);
+    expect(box.y - bar.y - bar.height).toBeCloseTo(14, 0);
+    await checkSize();
+  });
+
+  await test.step('a wider window gets the controls back in their places', async () => {
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await expect(page.locator('.site-header').getByRole('button', { name: 'Dark theme' })).toBeVisible();
+    await expect(page.locator('.pattern-row').getByRole('button', { name: 'More actions' })).toBeVisible();
+    await expect(page.locator('.status-line').getByText('CRLF', { exact: true }).first()).toBeVisible();
+    await expect(flag(page, 'y')).toBeVisible();
+  });
   await page.close();
 });

@@ -75,11 +75,15 @@ test('both palettes meet the contrast limits', () => {
       [['text'], ['bg', 'panel', 'field', 'chip-bg', 'button-bg', 'button-hover', 'match-bg', 'match-alt-bg'], TEXT],
       [['text-muted'], ['bg', 'panel', 'chip-bg', 'button-bg', 'seg-bg'], TEXT],
       [['gutter-text', 'removed-text'], ['bg', 'panel'], TEXT],
-      [['placeholder'], ['field'], TEXT],
+      [['placeholder'], ['field', 'panel'], TEXT],
+      [['warn-text', 'warn-text-muted'], ['warn-bg'], TEXT],
+      [['warn-text'], ['warn-button'], TEXT],
+      [['warn-primary-text'], ['warn-primary-bg'], TEXT],
+      [['warn-border', 'warn-primary-bg', 'focus'], ['warn-bg'], CONTROL],
       [['selected-text'], ['selected-bg'], TEXT],
-      [tints, ['bg', 'button-bg'], TEXT],
+      [tints, ['bg', 'panel', 'button-bg'], TEXT],
       [tints, ['match-bg', 'match-alt-bg'], CONTROL],
-      [['match-line'], ['bg', 'match-bg', 'match-alt-bg'], CONTROL],
+      [['match-line'], ['bg', 'panel', 'match-bg', 'match-alt-bg'], CONTROL],
       [['control-border'], ['bg', 'panel', 'chip-bg', 'button-bg'], CONTROL],
     ]) {
       for (const front of fronts) {
