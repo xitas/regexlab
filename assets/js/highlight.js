@@ -180,5 +180,5 @@ const Highlight = (() => {
     return (first % TINTS) + 1;
   }
 
-  return { TINTS, lineStarts, lineEndings, withoutReturns, rowStarts, indexAt, wholeCharacter, firstMatchFrom, ranges, shift, replacementMarks, tint };
+  return { lineStarts, lineEndings, withoutReturns, rowStarts, indexAt, wholeCharacter, firstMatchFrom, ranges, shift, replacementMarks, tint };
 })();

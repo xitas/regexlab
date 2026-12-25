@@ -10,9 +10,9 @@ const { RegexCore, RegexSlow } = loadScripts(['RegexCore', 'RegexParse', 'RegexS
 const PATTERNS = 6000;
 const TEXTS = 6; // Per pattern. Short, so that even slow patterns finish.
 
-const SINGLES = ['a', 'b', '1', '.', '\\w', '\\d', '[ab]', '[^a]', '\\W', '\\x61', '[]'];
-const BEFORE = ['', '', '^', 'a', 'b', '\\b', '(b)', '(?:a|b)?', '(?=a)', 'a*', '\\2'];
-const AFTER = ['', '', '$', 'a', 'b', '1', '\\b', '(a)', '(?!b)', 'a*b', '\\1', '\\2', '\\k<n>', '{2}', '*', '?', '|b'];
+const SINGLES = ['a', 'b', '1', '.', '\\w', '\\d', '[ab]', '[^a]', '\\W', '\\x61', '[]', ']', '{', '\\8', '[\\c]'];
+const BEFORE = ['', '', '^', 'a', 'b', '\\b', '(b)', '(?:a|b)?', '(?=a)', 'a*', '\\2', '\\c', '\\x', '\\0', 'a{', 'a{1'];
+const AFTER = ['', '', '$', 'a', 'b', '1', '\\b', '(a)', '(?!b)', 'a*b', '\\1', '\\2', '\\k<n>', '{2}', '*', '?', '|b', '}', '1}'];
 
 // Applying a rule must find the same matches with the same groups.
 test(`rewrites find the same matches (seed ${SEED})`, (t) => {

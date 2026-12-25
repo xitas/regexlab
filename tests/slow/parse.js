@@ -49,7 +49,8 @@ function checkTree(source, flags, parsed) {
     }
   };
   checkItems(RegexExplain.pattern(parsed.tree), 0, source.length);
-  RegexSlow.find(source, flags, parsed.tree);
+  // Not find(), which hides mistakes from the page.
+  RegexSlow.scan(flags, parsed.tree);
 }
 
 function fuzzParser(flags) {

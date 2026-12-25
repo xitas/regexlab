@@ -32,17 +32,47 @@ const RegexSlow = (() => {
     return [...codes].filter((code) => code >= 0 && code <= last).map((code) => String.fromCodePoint(code));
   }
 
+  // Writes a single-character part from what the parser read, not from the
+  // text of the pattern: a part's own text can mean something else by itself.
+  // In \c without a letter, for example, the \ is a character of its own.
+  function written(node, unicode) {
+    const write = (part) => written(part, unicode);
+    switch (node.type) {
+      case 'char':
+        return unicode ? `\\u{${node.value.toString(16)}}` : `\\u${node.value.toString(16).padStart(4, '0')}`;
+      case 'dot':
+        return '.';
+      case 'set': {
+        const letter = node.set[0]; // digit, space, word
+        return `\\${node.negative ? letter.toUpperCase() : letter}`;
+      }
+      case 'property':
+        return `\\${node.negative ? 'P' : 'p'}{${node.name}${node.value === undefined ? '' : `=${node.value}`}}`;
+      case 'range':
+        return `${write(node.from)}-${write(node.to)}`;
+      case 'strings':
+        return `\\q{${node.options.map((option) => option.map(write).join('')).join('|')}}`;
+      case 'class': {
+        const between = { union: '', intersection: '&&', subtraction: '--' }[node.operation];
+        return `[${node.negative ? '^' : ''}${node.items.map(write).join(between)}]`;
+      }
+      default:
+        throw new Error(`Not a single character: ${node.type}`);
+    }
+  }
+
   // Says which probes a part matches, as the browser itself sees it.
-  function charsets(source, tree, flags) {
+  function charsets(tree, flags) {
     const unicode = /[uv]/.test(flags);
     const all = probes(tree, unicode);
     const known = new Map();
     return (node) => {
       const { i, s } = node.modes;
       const own = (i ? 'i' : '') + (s ? 's' : '') + flags.replace(/[^uv]/g, '');
-      const key = `${own}/${source.slice(node.start, node.end)}`;
+      const text = written(node, unicode);
+      const key = `${own}/${text}`;
       if (!known.has(key)) {
-        const regex = new RegExp(`^(?:${source.slice(node.start, node.end)})$`, own);
+        const regex = new RegExp(`^${text}$`, own);
         known.set(key, new Set(all.filter((char) => regex.test(char))));
       }
       return known.get(key);
@@ -174,8 +204,8 @@ const RegexSlow = (() => {
 
   // The repeats of a parsed pattern that may be slow, innermost ones only:
   // [{ start, end, kind }].
-  function find(source, flags, tree) {
-    const charsOf = charsets(source, tree, flags);
+  function scan(flags, tree) {
+    const charsOf = charsets(tree, flags);
     const found = [];
     const search = (node) => {
       const before = found.length;
@@ -190,6 +220,16 @@ const RegexSlow = (() => {
     };
     search(tree);
     return found;
+  }
+
+  // The same for the page. The warning is only a hint, so a mistake in here
+  // means no warning, and never breaks the colors or the explanation.
+  function find(flags, tree) {
+    try {
+      return scan(flags, tree);
+    } catch {
+      return [];
+    }
   }
 
   // ===== Rewrites =====
@@ -259,18 +299,27 @@ const RegexSlow = (() => {
   }
 
   // What to try after a pattern took too long: { pattern } for a rewrite that
-  // is no longer slow, or { tip }.
+  // is no longer slow, or { tip }. Like find(), a mistake in here means no
+  // suggestion: {}.
   function suggest(source, flags) {
+    try {
+      return advise(source, flags);
+    } catch {
+      return {};
+    }
+  }
+
+  function advise(source, flags) {
     const parsed = RegexParse.parse(source, flags);
     if (!parsed?.tree) return { tip: 'Tip: a shorter text or a simpler pattern is faster.' };
-    const found = find(source, flags, parsed.tree);
+    const found = scan(flags, parsed.tree);
     if (!found.length) {
       return { tip: 'Tip: replace . by the characters you expect, and avoid * and + next to each other that match the same text.' };
     }
     const pattern = rewrite(source, flags);
     if (pattern !== null) {
       const again = RegexParse.parse(pattern, flags);
-      if (!find(pattern, flags, again.tree).length) return { pattern };
+      if (!scan(flags, again.tree).length) return { pattern };
     }
     const part = source.slice(found[0].start, found[0].end);
     const shown = part.length > 40 ? `${part.slice(0, 40)}…` : part;
@@ -282,5 +331,5 @@ const RegexSlow = (() => {
     };
   }
 
-  return { find, rewrite, suggest };
+  return { find, scan, rewrite, suggest };
 })();

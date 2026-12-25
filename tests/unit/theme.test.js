@@ -84,7 +84,7 @@ test('both palettes meet the contrast limits', () => {
   for (const theme of ['dark', 'light']) {
     const colors = palette(theme);
     for (const [fronts, backs, minimum] of [
-      [['text'], ['bg', 'panel', 'field', 'chip-bg', 'button-bg', 'button-hover', 'match-bg', 'match-alt-bg'], TEXT],
+      [['text'], ['bg', 'panel', 'field', 'chip-bg', 'seg-bg', 'button-bg', 'button-hover', 'match-bg', 'match-alt-bg'], TEXT],
       [['text-muted'], ['bg', 'panel', 'chip-bg', 'button-bg', 'seg-bg'], TEXT],
       [['gutter-text', 'removed-text'], ['bg', 'panel'], TEXT],
       [['added-text', 'removed-text'], ['bg', 'chip-bg'], TEXT],

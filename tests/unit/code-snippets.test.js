@@ -85,6 +85,7 @@ test('rewrites the pattern where another language writes it differently', () => 
   for (const [language, source, flags, pattern] of [
     ['python', '(?<n>a)\\k<n>$', '', '(?P<n>a)(?P=n)\\Z'],
     ['python', '^a$', 'm', '^a$'],
+    ['python', '\\c+', '', '\\x5Cc+'],
     ['python', '\\u{1F600}\\cA\\v\\/', 'u', '\\U0001F600\\x01\\x0B\\/'],
     ['python', '[]|[^]', '', '[^\\s\\S]|[\\s\\S]'],
     ['python', '[[a]{]}', '', '[\\[a]\\{\\]\\}'],

@@ -4,7 +4,7 @@
 // DOM here, so it is tested in Node.
 const SwCore = (() => {
   // Written by tools/sw-version.js: do not edit by hand.
-  const VERSION = '482aeaa57986';
+  const VERSION = 'e9ed6b334ff3';
   const SHELL = [
     'index.html',
     'manifest.webmanifest',
@@ -82,5 +82,5 @@ const SwCore = (() => {
   // The version of the files that a page was made for.
   const pageVersion = (html) => /<meta name="regexlab-version" content="([^"]*)">/.exec(html)?.[1] ?? '';
 
-  return { VERSION, SHELL, PREFIX, SHELL_CACHE, PAGE, route, keyFor, stale, pageVersion };
+  return { VERSION, SHELL, SHELL_CACHE, PAGE, route, keyFor, stale, pageVersion };
 })();

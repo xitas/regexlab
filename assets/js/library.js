@@ -222,5 +222,5 @@ const Library = (() => {
     return plain(entry) === plain(work);
   }
 
-  return { KEY, MAX_NAME, MAX_TEXT, MAX_TESTS, MAX_TEST, MAX_FILE, MAX_PATTERNS, FULL, checkWork, copyWork, parseFile, create, search, isSame };
+  return { KEY, MAX_NAME, MAX_TEXT, MAX_TESTS, MAX_TEST, MAX_FILE, MAX_PATTERNS, FULL, checkWork, parseFile, create, search, isSame };
 })();

@@ -2,6 +2,14 @@
 
 // Connects the page's controls to the modules behind them.
 const App = (() => {
+  // Another site could lay its own page over this one to catch clicks. GitHub
+  // Pages can't send the header that forbids that, and a policy in the page
+  // can't say it either, so inside a frame the app does not start.
+  if (window.top !== window.self) {
+    refuseFrame();
+    return {};
+  }
+
   const RUN_DELAY_MS = 80;
   const SAVE_DELAY_MS = 300;
   const BUSY_DELAY_MS = 300;
@@ -41,6 +49,17 @@ const App = (() => {
   let shown = null;
   let current = -1;
   let revealLater = false; // The current match changed while the text was hidden.
+
+  function refuseFrame() {
+    const box = TextView.element('main', 'framed');
+    const link = TextView.element('a', '', 'Open RegexLab in its own tab');
+    const { protocol, href } = window.location;
+    link.href = protocol === 'file:' ? Share.PUBLIC_URL : href.replace(/#[^]*$/, '');
+    link.target = '_blank';
+    link.rel = 'noopener';
+    box.append(TextView.element('p', '', 'RegexLab can’t run inside another page.'), link);
+    document.body.replaceChildren(box);
+  }
 
   // ===== Theme =====
 
@@ -105,7 +124,7 @@ const App = (() => {
       parsed,
       error,
       items: tree ? RegexExplain.pattern(tree) : [],
-      slow: tree ? RegexSlow.find(source, flagsNow, tree) : [],
+      slow: tree ? RegexSlow.find(flagsNow, tree) : [],
     };
     if (pointed) {
       pointed = null;
@@ -344,9 +363,9 @@ const App = (() => {
   function showSuggestion() {
     const { pattern, tip } = RegexSlow.suggest(analysis.source, analysis.flags);
     const line = $('slow-suggestion');
-    line.hidden = false;
+    line.hidden = !tip && !pattern;
     if (tip) line.textContent = tip;
-    else line.replaceChildren('Try ', TextView.element('code', '', pattern), ' instead — it matches the same text.');
+    else if (pattern) line.replaceChildren('Try ', TextView.element('code', '', pattern), ' instead — it matches the same text.');
     $('use-suggestion').hidden = pattern === undefined;
   }
 
@@ -1160,7 +1179,10 @@ const App = (() => {
       });
     }
     for (const id of ['notice-restore', 'menu-restore']) $(id).addEventListener('click', restorePrevious);
-    $('notice-close').addEventListener('click', () => showNotice(''));
+    $('notice-close').addEventListener('click', () => {
+      showNotice('');
+      $('more').focus();
+    });
 
     $('add-test').addEventListener('click', addTypedTest);
     $('new-test').addEventListener('keydown', (event) => {
@@ -1310,7 +1332,10 @@ const App = (() => {
         return editor.text().length > MAX_SAVED_TEXT ? 'The test text is over 100 KB and will be gone.' : '';
       },
       onOffline: sayOffline,
-      onInstall: () => openMenu(false),
+      onInstall() {
+        openMenu(false);
+        $('more').focus();
+      },
       onDismiss() {
         $('announce').textContent = 'Install app is still in the ⋯ menu.';
         $('more').focus();
@@ -1319,5 +1344,5 @@ const App = (() => {
     },
   );
   window.addEventListener('hashchange', openShared);
-  return { setText };
+  return {};
 })();
