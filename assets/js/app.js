@@ -2,6 +2,14 @@
 
 // Connects the page's controls to the modules behind them.
 const App = (() => {
+  // Another site could lay its own page over this one to catch clicks. GitHub
+  // Pages can't send the header that forbids that, and a policy in the page
+  // can't say it either, so inside a frame the app does not start.
+  if (window.top !== window.self) {
+    refuseFrame();
+    return {};
+  }
+
   const RUN_DELAY_MS = 80;
   const SAVE_DELAY_MS = 300;
   const BUSY_DELAY_MS = 300;
@@ -41,6 +49,17 @@ const App = (() => {
   let shown = null;
   let current = -1;
   let revealLater = false; // The current match changed while the text was hidden.
+
+  function refuseFrame() {
+    const box = TextView.element('main', 'framed');
+    const link = TextView.element('a', '', 'Open RegexLab in its own tab');
+    const { protocol, href } = window.location;
+    link.href = protocol === 'file:' ? Share.PUBLIC_URL : href.replace(/#[^]*$/, '');
+    link.target = '_blank';
+    link.rel = 'noopener';
+    box.append(TextView.element('p', '', 'RegexLab can’t run inside another page.'), link);
+    document.body.replaceChildren(box);
+  }
 
   // ===== Theme =====
 

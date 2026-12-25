@@ -40,10 +40,10 @@ test('index.html has the required policy with current hashes', () => {
   const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)[1];
   const directives = policy.split(';').map((directive) => directive.trim().replace(/ 'sha256-[^']*'/g, ''));
   assert.deepEqual(directives, [
-    "default-src 'self'",
+    "default-src 'none'",
     "script-src 'self'",
     "style-src 'self'",
-    "img-src 'self' data:",
+    "img-src 'self'",
     "connect-src 'none'",
     "form-action 'none'",
     "object-src 'none'",
