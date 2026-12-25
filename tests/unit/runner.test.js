@@ -186,6 +186,39 @@ test('without any worker, matches short texts on the page and refuses long ones'
   assert.equal(long.match, undefined);
 });
 
+test('after a run without a worker, the next one tries a fresh worker', async (t) => {
+  let refused = true;
+  const { RegexRunner, workers } = load({ refuse: () => refused });
+  assert.equal((await RegexRunner.run(request())).unprotected, true);
+  assert.equal((await RegexRunner.run(request())).unprotected, true, 'still none');
+  refused = false;
+  const run = RegexRunner.run(request());
+  assert.match(workers[0].url, /^blob:/);
+  workers[0].ready();
+  workers[0].reply('fresh');
+  assert.equal(await run, 'fresh');
+  assert.equal(RegexRunner.mode(), 'blob');
+
+  // Silent workers are waited for only once at full length.
+  const silent = load();
+  const first = silent.RegexRunner.run(request());
+  for (const wait of [5000, 5000]) t.mock.timers.tick(wait);
+  assert.equal((await first).unprotected, true);
+  const second = silent.RegexRunner.run(request());
+  for (const wait of [1000, 1000]) t.mock.timers.tick(wait);
+  assert.equal((await second).unprotected, true);
+  assert.equal(silent.workers.length, 4);
+});
+
+test('a fresh worker starts the way that worked before', async (t) => {
+  const { RegexRunner, workers } = load({ refuse: (url) => url.startsWith('blob:') });
+  const run = RegexRunner.run(request());
+  workers[0].ready();
+  t.mock.timers.tick(1000);
+  assert.equal((await run).timedOut, true);
+  assert.equal(workers[1].url, workers[0].url);
+});
+
 test('a worker that crashes while matching is replaced', async () => {
   const { RegexRunner, workers } = load();
   const run = RegexRunner.run(request());

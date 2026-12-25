@@ -8,6 +8,8 @@ const RegexRunner = (() => {
   const MAX_LIMIT = 5;
   // How long a worker may take to report that it is ready.
   const START_LIMIT_MS = 5000;
+  // The same after every way to start one has failed.
+  const RETRY_LIMIT_MS = 1000;
   // Without a worker, longer texts are refused.
   const UNPROTECTED_TEXT = 10_000;
 
@@ -20,8 +22,8 @@ const RegexRunner = (() => {
   const WORKER_URL = new URL('regex-worker.js', document.currentScript.src).href;
   let blobUrl;
 
-  // Ways to start a worker, best first. One that fails is not tried again. The
-  // Blob worker inherits the page's Content-Security-Policy, so the browser
+  // Ways to start a worker, best first. When all fail, that run uses the page,
+  // and the next one tries them again. The Blob worker inherits the page's Content-Security-Policy, so the browser
   // itself keeps it off the network; a worker file does not inherit it.
   const starters = [
     {
@@ -44,6 +46,9 @@ const RegexRunner = (() => {
 
   let worker = null;
   let ready = false;
+  let way = 0; // The starter in use, or the one to try next.
+  let failures = 0; // How many starters failed since a worker was last ready.
+  let retrying = false;
   let startTimer;
   let lastId = 0;
   let current = null; // The newest run, until it is settled: { id, request, limit, resolve, sent, timer }.
@@ -66,8 +71,8 @@ const RegexRunner = (() => {
   // Where matching runs: 'blob' or 'file' (kinds of worker), 'page' (no worker
   // can start), or null while that is not known yet.
   function mode() {
-    if (!starters.length) return 'page';
-    return ready ? starters[0].mode : null;
+    if (failures === starters.length) return 'page';
+    return ready ? starters[way].mode : null;
   }
 
   function settle(result) {
@@ -86,15 +91,15 @@ const RegexRunner = (() => {
   }
 
   function startWorker() {
-    while (starters.length) {
+    while (failures < starters.length) {
       try {
-        worker = starters[0].start();
+        worker = starters[way].start();
       } catch {
-        starters.shift();
+        nextWay();
         continue;
       }
       listen(worker);
-      startTimer = setTimeout(startFailed, START_LIMIT_MS);
+      startTimer = setTimeout(startFailed, retrying ? RETRY_LIMIT_MS : START_LIMIT_MS);
       return;
     }
     runOnPage();
@@ -102,8 +107,13 @@ const RegexRunner = (() => {
 
   function startFailed() {
     stopWorker();
-    starters.shift();
+    nextWay();
     startWorker();
+  }
+
+  function nextWay() {
+    failures++;
+    way = (way + 1) % starters.length;
   }
 
   function listen(started) {
@@ -112,6 +122,8 @@ const RegexRunner = (() => {
       if (data.ready) {
         clearTimeout(startTimer);
         ready = true;
+        failures = 0;
+        retrying = false;
         send();
       } else if (data.id === current?.id) {
         settle(data.result);
@@ -173,7 +185,13 @@ const RegexRunner = (() => {
       const error = request.tests ? null : RegexCore.checkText(request.text);
       if (error) settle({ error });
       else if (ready) send();
-      else if (!worker) startWorker();
+      else if (!worker) {
+        if (failures) {
+          failures = 0;
+          retrying = true;
+        }
+        startWorker();
+      }
     });
   }
 
