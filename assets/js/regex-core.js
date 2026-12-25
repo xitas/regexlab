@@ -249,13 +249,30 @@ const RegexCore = (function build() {
     return { parts, capped, groupCount: describeGroups(regex).groupCount };
   }
 
-  // Runs the pattern on every test text of { pattern, flags, tests: [text] }.
-  // Returns { error } or { tests }, with a match() result for each.
+  // The pattern as a regex that can only match a whole text. The lookahead is
+  // the end of the text with any flags, and makes the regex try its other ways
+  // to match, such as "ab" for a|ab. Groups keep their numbers and names.
+  function compileWhole(pattern, flags) {
+    return new RegExp(`(?:${pattern})(?![\\s\\S])`, `${flags.replace(/[gy]/g, '')}y`);
+  }
+
+  // Runs the pattern on every text of { pattern, flags, tests: [{ text, whole }] }.
+  // Returns { error } or { tests }, with a match() result for each. For a test
+  // with whole, `covers` says whether the pattern can match the whole text; when
+  // it can't, the result has what it finds otherwise.
   function runTests({ pattern, flags, tests }) {
     const { regex, error } = compile(pattern, flags);
     if (error) return { error };
     try {
-      return { tests: tests.map((text) => match(regex, text)) };
+      const wholeRegex = tests.some(({ whole }) => whole) && compileWhole(pattern, flags);
+      return {
+        tests: tests.map(({ text, whole }) => {
+          if (!whole) return match(regex, text);
+          const result = match(wholeRegex, text);
+          const covers = result.count > 0;
+          return { ...(covers ? result : match(regex, text)), covers };
+        }),
+      };
     } catch (failure) {
       return { error: describeError(failure) };
     }

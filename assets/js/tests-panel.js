@@ -3,12 +3,10 @@
 // The test strings of a pattern. verdict() decides; create() is the list on the
 // page, where tests are edited, moved and deleted.
 const TestsPanel = (() => {
-  // Whether a test passes, given the matches that RegexCore.match() found in it.
-  // With `whole`, the first match must cover the whole text: it is the one that
-  // is found, even when another way to match would be longer.
-  function verdict({ text, match, whole }, { count, positions }) {
-    const found = count > 0 && (!whole || (positions[0] === 0 && positions[1] === text.length));
-    return found === match;
+  // Whether a test passes, given its result from RegexCore.run(). With `whole`,
+  // the pattern must be able to match the whole text.
+  function verdict({ match, whole }, { count, covers }) {
+    return (whole ? covers : count > 0) === match;
   }
 
   // "4/5" and "4 of 5 tests pass". `results` has true, false or null (not run)
@@ -194,7 +192,7 @@ const TestsPanel = (() => {
         test.whole = box.checked;
         changed(row);
       });
-      whole.title = 'The match must cover the whole string';
+      whole.title = 'The pattern must match the whole string, as with ^(?:…)$';
       whole.append(box, 'whole string');
 
       row.up = button('icon-button', undefined, () => move(row, -1));
@@ -218,7 +216,6 @@ const TestsPanel = (() => {
 
     return {
       tests: () => rows.map(({ test }) => ({ ...test })),
-      texts: () => rows.map(({ test }) => test.text),
       set(tests) {
         undoRow = null;
         rows = tests.map((test) => createRow({ ...test }));

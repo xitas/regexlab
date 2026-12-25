@@ -237,7 +237,7 @@ const App = (() => {
     if (result.cancelled || !isCurrent(from)) return;
     showProblem(result);
     if (result.match) showResult({ ...result, ...from, text: request.text });
-    const tests = testsPanel.texts();
+    const tests = testsPanel.tests();
     if (!result.match || !tests.length) {
       showTests(null);
       return;
@@ -257,7 +257,7 @@ const App = (() => {
   const testsPanel = TestsPanel.create($('test-list'), {
     onChange() {
       testsRevision++;
-      $('tests-empty').hidden = testsPanel.texts().length > 0;
+      $('tests-empty').hidden = testsPanel.tests().length > 0;
       sayAboutTests('');
       schedule(0);
     },
