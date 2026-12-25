@@ -12,7 +12,7 @@ module.exports = defineConfig({
   forbidOnly: Boolean(process.env.CI),
   timeout: 30_000,
   reporter: 'list',
-  use: { baseURL: url, trace: 'retain-on-failure' },
+  use: { baseURL: url, trace: 'retain-on-failure', actionTimeout: 10_000 },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
     { name: 'firefox', use: { browserName: 'firefox' } },
