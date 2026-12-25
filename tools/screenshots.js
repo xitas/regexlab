@@ -37,9 +37,20 @@ async function main() {
         await page.getByRole('button', { name: 'Try an example' }).click();
         await page.getByText('3 matches').waitFor();
         await page.keyboard.press('Alt+ArrowDown');
+        const openSheet = async () => {
+          if (size === 'phone') await menu.click();
+          await page.getByRole('button', { name: 'Cheat sheet' }).click();
+        };
         for (const name of ['Light', 'Dark']) {
           await theme(name);
           await save(name.toLowerCase());
+          if (size === 'phone') await page.getByRole('button', { name: 'Explain', exact: true }).click();
+          await page.locator('.explain-item', { hasText: 'Group “level”' }).click();
+          await save(`${name.toLowerCase()}-explain`);
+          if (size === 'phone') await page.getByRole('button', { name: 'Text', exact: true }).click();
+          await openSheet();
+          await save(`${name.toLowerCase()}-cheat-sheet`);
+          await page.keyboard.press('Escape');
         }
 
         if (size === 'phone') {
@@ -64,6 +75,9 @@ async function main() {
         await page.getByRole('textbox', { name: 'Pattern' }).fill('(a+)+$');
         await page.getByText('Stopped after 1 second').waitFor();
         await save('dark-slow');
+        await page.getByRole('textbox', { name: 'Pattern' }).fill('(\\w+\\s?)+-(\\d|*)');
+        await page.getByText('Nothing to repeat').waitFor();
+        await save('dark-error');
         await page.close();
       }),
     );
