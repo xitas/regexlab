@@ -1,0 +1,397 @@
+'use strict';
+
+const { test, expect } = require('@playwright/test');
+
+// Everything here runs with no console errors and no outside requests.
+test.beforeEach(async ({ page, baseURL }, testInfo) => {
+  testInfo.problems = [];
+  page.on('pageerror', (error) => testInfo.problems.push(error.message));
+  page.on('console', (message) => message.type() === 'error' && testInfo.problems.push(message.text()));
+  page.on('request', (request) => {
+    if (!request.url().startsWith(baseURL) && !request.url().startsWith('blob:')) testInfo.problems.push(request.url());
+  });
+  await page.goto(baseURL);
+});
+
+test.afterEach(({}, testInfo) => expect(testInfo.problems).toEqual([]));
+
+const pattern = (page) => page.getByRole('textbox', { name: 'Pattern' });
+const text = (page) => page.getByRole('textbox', { name: 'Test text' });
+const status = (page) => page.locator('#match-count');
+const flag = (page, letter) => page.locator(`[data-flag="${letter}"]`);
+const marked = (page) => page.locator('#layer .match');
+
+// Keeps what the page copies, since not every browser lets a test read it.
+async function watchCopies(page) {
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async (copied) => void (window.copied = copied);
+  });
+  return () => page.evaluate(() => window.copied);
+}
+
+test('matches while typing, and remembers it', async ({ page }) => {
+  await test.step('highlights and lists matches', async () => {
+    await text(page).fill('cat 12\ndog 7\nCat 3');
+    await pattern(page).pressSequentially('\\b(?<word>[a-z]+) (\\d)(x)?');
+    await expect(status(page)).toHaveText('2 matches');
+    await expect(page.locator('#group-count')).toHaveText('1 named group · 2 numbered');
+    await expect(page.locator('#run-time')).toHaveText(/ms · in background$/);
+    await expect(marked(page)).toHaveText(['cat 1', 'dog 7']);
+    await expect(page.locator('#layer .match-current')).toHaveText('cat 1');
+    await expect(page.locator('#line-numbers')).toHaveText('123');
+    const current = page.locator('.match-card-current');
+    await expect(current).toContainText('Match 1 · line 1 · 0–5');
+    await expect(current.locator('dt')).toHaveText(['word', '2', '3']);
+    await expect(current.locator('.value')).toHaveText(['cat', '1', 'didn’t take part']);
+  });
+
+  await test.step('flags', async () => {
+    await flag(page, 'i').click();
+    await expect(status(page)).toHaveText('3 matches');
+    await expect(page.locator('#flags-text')).toHaveText('/gi');
+    await flag(page, 'g').click();
+    await expect(status(page)).toHaveText('1 match');
+    await expect(page.getByText('Only the first match — add g for all')).toBeVisible();
+    await flag(page, 'g').click();
+    await flag(page, 'u').click();
+    await flag(page, 'v').click();
+    await expect(flag(page, 'u')).toHaveAttribute('aria-pressed', 'false');
+    await expect(flag(page, 'v')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  await test.step('goes through the matches', async () => {
+    await expect(page.locator('#position')).toHaveText('1 of 3');
+    await page.keyboard.press('Alt+ArrowDown');
+    await expect(page.locator('.match-card-current')).toContainText('Match 2 · line 2 · 7–12');
+    await page.keyboard.press('Alt+ArrowUp');
+    await page.getByRole('button', { name: 'Previous match' }).click();
+    await expect(page.locator('#position')).toHaveText('3 of 3');
+    await page.getByRole('button', { name: /^Match 2/ }).click();
+    const selected = await text(page).evaluate((box) => box.value.slice(box.selectionStart, box.selectionEnd));
+    expect(selected).toBe('dog 7');
+    await expect(text(page)).toBeFocused();
+  });
+
+  await test.step('names groups under the pointer', async () => {
+    await marked(page).first().locator('.group').first().hover({ force: true });
+    await expect(page.locator('#tooltip')).toHaveText('Match 1 · group 1 “word”');
+  });
+
+  await test.step('keeps dimmed highlights during an error', async () => {
+    await pattern(page).press('End');
+    await pattern(page).pressSequentially('(');
+    await expect(page.locator('#pattern-error')).toBeVisible();
+    await expect(pattern(page)).toHaveAttribute('aria-invalid');
+    await expect(marked(page)).toHaveCount(3);
+    await expect(marked(page).first()).toHaveCSS('opacity', '0.45');
+    await pattern(page).press('Backspace');
+    await expect(page.locator('#pattern-error')).toBeHidden();
+    await expect(marked(page).first()).toHaveCSS('opacity', '1');
+  });
+
+  await test.step('copies', async () => {
+    const copied = await watchCopies(page);
+    await page.getByRole('button', { name: 'Copy', exact: true }).click();
+    await expect.poll(copied).toBe('/\\b(?<word>[a-z]+) (\\d)(x)?/giv');
+    await page.getByRole('button', { name: 'Copy matches' }).click();
+    await expect.poll(copied).toBe('cat 1\ndog 7\nCat 3');
+  });
+
+  await test.step('remembers the work, until it is cleared', async () => {
+    await page.getByRole('separator', { name: /matches/ }).press('ArrowLeft');
+    await page.reload();
+    await expect(status(page)).toHaveText('3 matches');
+    await expect(page.getByRole('separator', { name: /matches/ })).toHaveAttribute('aria-valuenow', '336');
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('button', { name: 'Clear everything' }).click();
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    await expect(pattern(page)).toHaveValue('');
+    await expect(marked(page)).toHaveCount(0);
+    const keys = await page.evaluate(() => Object.keys(localStorage));
+    expect(keys.filter((key) => /pattern|text|replacement|columns/.test(key))).toEqual([]);
+    await page.reload();
+    await expect(text(page)).toHaveValue('');
+  });
+});
+
+test('replaces, splits and opens files', async ({ page }) => {
+  const copied = await watchCopies(page);
+  await text(page).fill('a1,b2');
+  await pattern(page).fill('([a-z])(\\d)|(,)');
+
+  await test.step('replace', async () => {
+    await page.getByRole('tab', { name: 'Replace' }).click();
+    await page.getByLabel('Replace with').fill('$2$1');
+    await expect(page.locator('#replace-status')).toHaveText('3 replacements');
+    await expect(page.locator('#replace-preview .view-code')).toHaveText('1a2b');
+    await expect(page.locator('#replace-preview .match')).toHaveText(['1a', '', '2b']);
+    await page.getByRole('button', { name: 'Copy result' }).click();
+    await expect.poll(copied).toBe('1a2b');
+  });
+
+  await test.step('split', async () => {
+    await page.getByRole('tab', { name: 'Replace' }).press('ArrowRight');
+    await expect(page.getByRole('tab', { name: 'Split' })).toBeFocused();
+    await expect(page.locator('#split-status')).toHaveText('13 parts');
+    await expect(page.locator('#split-list li').nth(1)).toHaveText('group 1a');
+    await expect(page.locator('#split-list li').nth(3)).toHaveText('group 3didn’t take part');
+    await page.locator('#copy-split').click();
+    await expect.poll(async () => JSON.parse(await copied()).slice(0, 5)).toEqual(['', 'a', '1', null, '']);
+  });
+
+  await test.step('open a file', async () => {
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('tab', { name: 'Test text' }).click();
+    await page.getByRole('button', { name: 'Open file' }).click();
+    await (await chooser).setFiles({ name: 'old.txt', mimeType: 'text/plain', buffer: Buffer.from('caf\xe9 a1\nb2', 'latin1') });
+    await expect(text(page)).toHaveValue('café a1\nb2');
+    await expect(page.locator('#file-note')).toContainText('old.txt · Windows-1252');
+    await expect(status(page)).toHaveText('2 matches');
+  });
+
+  await test.step('drop a file; a binary one is refused', async () => {
+    const drop = (name, content) =>
+      page.evaluate(
+        ([fileName, data]) => {
+          const files = new DataTransfer();
+          files.items.add(new File([data], fileName));
+          document.getElementById('editor').dispatchEvent(new DragEvent('drop', { dataTransfer: files, bubbles: true, cancelable: true }));
+        },
+        [name, content],
+      );
+    await drop('image.png', 'a\0\0b');
+    await expect(page.locator('#file-note')).toContainText('image.png” looks like a binary file');
+    await expect(text(page)).toHaveValue('café a1\nb2');
+    await drop('new.txt', 'z9');
+    await expect(text(page)).toHaveValue('z9');
+  });
+});
+
+test('uses the line endings of the file', async ({ page }) => {
+  const copied = await watchCopies(page);
+  const open = (content) => page.locator('#file').setInputFiles({ name: 'a.txt', mimeType: 'text/plain', buffer: Buffer.from(content) });
+  const tip = page.locator('#endings-tip');
+  const titles = page.locator('.match-title');
+  await flag(page, 'm').click();
+
+  await test.step('CRLF is recognized, and $ with m matches before it', async () => {
+    await open('foo\r\nbar\r\nfoo');
+    await expect(page.getByLabel('CRLF')).toBeChecked();
+    await expect(text(page)).toHaveValue('foo\nbar\nfoo');
+    await pattern(page).fill('foo$');
+    await expect(titles).toHaveText(['Match 1 · line 1 · 0–3', 'Match 2 · line 3 · 10–13']);
+    await expect(marked(page)).toHaveText(['foo', 'foo']);
+    await expect(tip).toBeVisible();
+    await page.getByRole('button', { name: /^Match 2/ }).click();
+    expect(await text(page).evaluate((box) => box.selectionStart)).toBe(8);
+    await pattern(page).fill('\\$');
+    await expect(tip).toBeHidden();
+  });
+
+  await test.step('the switch changes what the engine sees', async () => {
+    await pattern(page).fill('foo\\r?$');
+    await expect(titles).toHaveText(['Match 1 · line 1 · 0–4', 'Match 2 · line 3 · 10–13']);
+    await expect(page.locator('#match-count')).toHaveText('2 matches');
+    await titles.last().click();
+    await page.locator('#endings').getByText('LF', { exact: true }).click();
+    await expect(titles).toHaveText(['Match 1 · line 1 · 0–3', 'Match 2 · line 3 · 8–11']);
+    await expect(tip).toBeHidden();
+    await page.locator('#endings').getByText('CRLF').click();
+    await expect(titles.last()).toHaveText('Match 2 · line 3 · 10–13');
+    await expect(page.getByText('2 of 2')).toBeVisible();
+  });
+
+  await test.step('results and copies have the same line endings', async () => {
+    await page.getByRole('tab', { name: 'Replace' }).click();
+    await page.getByLabel('Replace with').fill('x\ny');
+    await pattern(page).fill('foo$');
+    await expect(page.locator('#replace-preview .view-code')).toHaveText(['x', 'y', 'bar', 'x', 'y']);
+    await page.getByRole('button', { name: 'Copy result' }).click();
+    await expect.poll(copied).toBe('x\r\ny\r\nbar\r\nx\r\ny');
+    await page.getByRole('tab', { name: 'Split' }).click();
+    await pattern(page).fill('\\n');
+    await expect(page.locator('#split-list .value')).toHaveText(['foo␍', 'bar␍', 'foo']);
+    await page.getByRole('tab', { name: 'Test text' }).click();
+  });
+
+  await test.step('they are remembered with the text', async () => {
+    await page.reload();
+    await expect(page.getByLabel('CRLF')).toBeChecked();
+    await expect(status(page)).toHaveText('2 matches');
+  });
+
+  await test.step('mixed line endings are kept, read-only', async () => {
+    await open('foo\r\nbar\nfoo\r');
+    await expect(page.getByText('Mixed line endings')).toBeVisible();
+    await expect(page.locator('#endings')).toBeHidden();
+    await pattern(page).fill('\\r');
+    await expect(titles).toHaveText(['Match 1 · line 1 · 3–4', 'Match 2 · line 3 · 12–13']);
+    await expect(page.locator('#large-view .view-code')).toHaveText(['foo␍', 'bar', 'foo␍']);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(text(page)).toHaveValue('foo\nbar\nfoo\n');
+    await expect(page.getByLabel('LF', { exact: true })).toBeChecked();
+    await expect(status(page)).toHaveText('0 matches');
+  });
+
+  await test.step('a file with LF switches back', async () => {
+    await open('a\r\nb');
+    await expect(page.getByLabel('CRLF')).toBeChecked();
+    await open('a\nb');
+    await expect(page.getByLabel('LF', { exact: true })).toBeChecked();
+  });
+});
+
+test('stops slow patterns and can allow more time once', async ({ page }) => {
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByLabel('Time limit').selectOption('0.25 s');
+  await page.keyboard.press('Escape');
+  await text(page).fill(`${'a'.repeat(40)}!`);
+  await pattern(page).fill('a+');
+  await expect(status(page)).toHaveText('1 match');
+  await pattern(page).fill('(a+)+$');
+  await expect(page.locator('#slow-title')).toHaveText('Stopped after 0.25 seconds');
+  await expect(page.locator('#slow-banner')).toContainText('It may be backtracking too much.');
+  await expect(marked(page).first()).toHaveCSS('opacity', '0.45');
+
+  await page.getByRole('button', { name: 'Allow 5 s' }).click();
+  await expect(status(page)).toHaveText('Matching…');
+  await expect(page.locator('#slow-title')).toHaveText('Stopped after 5 seconds', { timeout: 8000 });
+  await expect(page.getByRole('button', { name: 'Allow 5 s' })).toBeHidden();
+
+  // The longer limit was for that run only, and matching still works.
+  await pattern(page).fill('(a+)+b$');
+  await expect(page.locator('#slow-title')).toHaveText('Stopped after 0.25 seconds');
+  await pattern(page).fill('a!');
+  await expect(status(page)).toHaveText('1 match');
+  await expect(page.locator('#slow-banner')).toBeHidden();
+});
+
+// Compares marks with the text box itself: the character under the start of
+// each mark in sight must be the one the match starts with.
+async function expectAligned(page) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const box = document.getElementById('text');
+        const area = document.getElementById('editor').getBoundingClientRect();
+        const wrong = [];
+        let checked = 0;
+        for (const mark of document.querySelectorAll('#layer .match')) {
+          const rect = mark.getClientRects()[0];
+          if (!rect || rect.top < area.top || rect.bottom > area.bottom) continue;
+          const caret = document.caretPositionFromPoint(rect.left + 2, (rect.top + rect.bottom) / 2);
+          const word = mark.textContent;
+          if (caret?.offsetNode !== box || box.value.slice(caret.offset, caret.offset + word.length) !== word) wrong.push(word);
+          checked++;
+        }
+        return { wrong, enough: checked > 5 };
+      }),
+    )
+    .toEqual({ wrong: [], enough: true });
+}
+
+test('keeps highlights on their text', async ({ page }) => {
+  const lines = Array.from({ length: 400 }, (_, i) =>
+    i % 7 === 3 ? '' : `${i} key${i}=${'long value with\ttabs and 日本語 😀 '.repeat(i % 5)} key${i}b=end   `,
+  );
+  await text(page).fill(lines.join('\n'));
+  await pattern(page).fill('key\\w+');
+  await expect(status(page)).toHaveText('686 matches');
+  await expectAligned(page);
+
+  await test.step('after scrolling and resizing', async () => {
+    await page.locator('#editor').evaluate((area) => (area.scrollTop = area.scrollHeight / 2));
+    await expectAligned(page);
+    await page.setViewportSize({ width: 900, height: 600 });
+    await expectAligned(page);
+    await page.setViewportSize({ width: 1500, height: 900 });
+    await expectAligned(page);
+  });
+
+  await test.step('while typing, before new matches arrive', async () => {
+    await page.locator('#editor').evaluate((area) => (area.scrollTop = 0));
+    const aligned = await text(page).evaluate((box) => {
+      box.focus();
+      const results = [];
+      for (const [at, added] of [[0, 'xx\n\n'], [40, 'key '], [2, '\n']]) {
+        box.setSelectionRange(at, at);
+        document.execCommand('insertText', false, added);
+        // The layer must have the same lines as the text box right away.
+        const layer = [...document.querySelectorAll('.layer-line')].map((line) => line.textContent).join('\n');
+        results.push(layer === box.value);
+      }
+      return results;
+    });
+    expect(aligned).toEqual([true, true, true]);
+    await expectAligned(page);
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type('\n\nkeyLast');
+    await expect(status(page)).toHaveText('687 matches');
+    await expect(marked(page).filter({ hasText: 'keyLast' })).toBeInViewport();
+    await expectAligned(page);
+  });
+});
+
+test('shows a very long text read-only until Edit is chosen', async ({ page }) => {
+  const lines = Array.from({ length: 13_000 }, (_, i) => `line ${i + 1}`).join('\n');
+  await pattern(page).fill('\\d+$');
+  await flag(page, 'm').click();
+  await page.locator('#file').setInputFiles({ name: 'big.log', mimeType: 'text/plain', buffer: Buffer.from(lines) });
+  await expect(status(page)).toHaveText('10,000+ matches');
+  await expect(page.getByText('Showing first 10,000 of more')).toBeVisible();
+  const view = page.locator('#large-view');
+  await expect(view.locator('.match').first()).toHaveText('1');
+  await expect(text(page)).toBeHidden();
+
+  await page.getByRole('button', { name: 'Previous match' }).click();
+  await expect(page.locator('.match-card-current')).toContainText('Match 10000 · line 10000');
+  await expect(view.locator('.match-current')).toBeInViewport();
+  expect(await page.locator('#large-view *, #match-list *').count()).toBeLessThan(600);
+
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(text(page)).toBeFocused();
+  await expect(marked(page).first()).toBeAttached();
+});
+
+test('has a phone layout', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(baseURL);
+  await page.getByRole('button', { name: 'Try an example' }).click();
+  await expect(status(page)).toHaveText('3 matches');
+  const tabs = page.getByRole('navigation', { name: 'Show' });
+  const show = (name) => tabs.getByRole('button', { name }).click();
+
+  const checkSize = async () => {
+    const small = await page.evaluate(() =>
+      [...document.querySelectorAll('button, select, input, textarea')]
+        .filter((node) => node.checkVisibility())
+        .map((node) => [node.id || node.value || node.textContent, (node.closest('.pattern-field, label:has([type="radio"])') ?? node).getBoundingClientRect()])
+        .filter(([, box]) => box.width < 43.9 || box.height < 43.9)
+        .map(([name]) => name),
+    );
+    expect(small).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  };
+
+  await expect(text(page)).toBeVisible();
+  await checkSize();
+
+  await show('Matches');
+  await expect(text(page)).toBeHidden();
+  await page.getByRole('button', { name: /^Match 3/ }).click();
+  await expect(page.locator('.match-card-current dt')).toHaveText(['date', 'level', '3']);
+  await checkSize();
+  await page.getByRole('button', { name: 'Show in text' }).click();
+  await expect(page.locator('#layer .match-current').last()).toBeInViewport();
+
+  await show('Replace');
+  await page.getByLabel('Replace with').fill('$<level>');
+  await expect(page.locator('#replace-status')).toHaveText('3 replacements');
+  await checkSize();
+  await page.getByRole('tab', { name: 'Split' }).click();
+  await expect(page.locator('#split-status')).toHaveText('13 parts');
+
+  await show('Reference');
+  await expect(page.getByRole('heading', { name: 'Quick reference' })).toBeVisible();
+  await page.close();
+});

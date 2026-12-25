@@ -5,35 +5,261 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'; worker-src 'self' blob:; manifest-src 'self'">
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
   <title>RegexLab</title>
   <meta name="description" content="A regular expression tester that runs entirely in your browser.">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/tokens.css">
   <link rel="stylesheet" href="assets/css/style.css">
   <!-- Loaded before the body so the saved theme applies before first paint. -->
   <script src="assets/js/settings.js"></script>
   <script src="assets/js/theme.js"></script>
 </head>
 <body>
-  <header class="site-header">
-    <h1 class="app-name">RegexLab</h1>
-    <div class="theme-switch" role="group" aria-label="Theme">
-      <button type="button" data-theme-choice="system" aria-label="System" title="System" aria-pressed="true">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
-      </button>
-      <button type="button" data-theme-choice="light" aria-label="Light" title="Light" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>
-      </button>
-      <button type="button" data-theme-choice="dark" aria-label="Dark" title="Dark" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
-      </button>
-    </div>
-  </header>
-  <main class="site-main">
-    <p>Coming soon</p>
-  </main>
+  <a class="skip-link" href="#pattern">Skip to the pattern</a>
+  <div class="app" id="app" data-tab="text">
+    <header class="site-header">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M9 23V9h5.5a4 4 0 0 1 0 8H9M14.5 17l4.5 6M24.5 22.5v.01" class="logo-lines"/></svg>
+        <h1 class="site-title">RegexLab</h1>
+        <span class="pill" title="Your patterns and texts stay on this device."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Stays on this device</span>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="button ghost" id="saved-patterns" hidden>Saved patterns</button>
+        <button type="button" class="button ghost" id="cheat-sheet" hidden>Cheat sheet</button>
+        <div class="theme-switch" role="group" aria-label="Theme">
+        <button type="button" data-theme-choice="system" aria-pressed="true" aria-label="System theme" title="System theme">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+        </button>
+        <button type="button" data-theme-choice="light" aria-pressed="false" aria-label="Light theme" title="Light theme">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        </button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false" aria-label="Dark theme" title="Dark theme">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
+        </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="pattern-bar" aria-label="Pattern">
+        <div class="pattern-row">
+          <div class="pattern-field mono" id="pattern-field">
+            <span class="slash" aria-hidden="true">/</span>
+            <input type="text" id="pattern" aria-label="Pattern" aria-describedby="pattern-error" placeholder="pattern" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off">
+            <span class="slash" id="flags-text" aria-hidden="true">/g</span>
+          </div>
+          <div class="flags" role="group" aria-label="Flags">
+            <button type="button" class="flag mono" data-flag="g" aria-pressed="true" aria-label="g, global: find all matches" title="global: find all matches">g</button>
+            <button type="button" class="flag mono" data-flag="i" aria-pressed="false" aria-label="i, ignore case: a matches A" title="ignore case: a matches A">i</button>
+            <button type="button" class="flag mono" data-flag="m" aria-pressed="false" aria-label="m, multiline: ^ and $ match at every line" title="multiline: ^ and $ match at every line">m</button>
+            <button type="button" class="flag mono" data-flag="s" aria-pressed="false" aria-label="s, dot all: . also matches line breaks" title="dot all: . also matches line breaks">s</button>
+            <button type="button" class="flag mono" data-flag="u" aria-pressed="false" aria-label="u, unicode: whole characters, \p{…}" title="unicode: whole characters, \p{…}">u</button>
+            <button type="button" class="flag mono" data-flag="v" aria-pressed="false" aria-label="v, unicode sets: like u, with set operations in […]" title="unicode sets: like u, with set operations in […]">v</button>
+            <button type="button" class="flag mono" data-flag="y" aria-pressed="false" aria-label="y, sticky: each match starts where the last one ended" title="sticky: each match starts where the last one ended">y</button>
+            <button type="button" class="flag mono" data-flag="d" aria-pressed="false" aria-label="d, indices: also reports group positions in code" title="indices: also reports group positions in code">d</button>
+          </div>
+          <button type="button" class="button" id="copy-pattern">Copy</button>
+          <div class="more">
+            <button type="button" id="more" class="icon-button" aria-label="More actions" title="More actions" aria-expanded="false" aria-controls="more-menu">⋯</button>
+            <div id="more-menu" class="menu" hidden>
+              <label class="menu-item">Time limit
+                <select id="time-limit">
+                  <option value="0.25">0.25 s</option>
+                  <option value="0.5">0.5 s</option>
+                  <option value="1">1 s</option>
+                  <option value="2">2 s</option>
+                  <option value="5">5 s</option>
+                </select>
+              </label>
+              <button type="button" id="clear" class="menu-item">Clear everything</button>
+              <div id="clear-confirm" class="confirm" role="alertdialog" aria-labelledby="clear-confirm-text" hidden>
+                <p id="clear-confirm-text">Clear the pattern and texts, and forget them? They can’t be brought back.</p>
+                <button type="button" id="clear-yes" class="button small">Clear</button>
+                <button type="button" id="clear-no" class="button small ghost">Keep</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="pattern-error" id="pattern-error" role="status" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.01"/></svg><span id="pattern-error-text"></span></p>
+        <div class="banner" id="slow-banner" role="status" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>
+          <div class="banner-text">
+            <p class="banner-title" id="slow-title"></p>
+            <p class="note" id="slow-message"></p>
+            <!-- Step 3 puts a suggestion for a faster pattern here. -->
+            <div id="slow-suggestion" hidden></div>
+          </div>
+          <button type="button" class="button" id="allow-longer">Allow 5 s</button>
+        </div>
+        <p class="status-line">
+          <strong id="match-count" role="status"></strong>
+          <span id="group-count"></span>
+          <span id="run-time"></span>
+          <span class="status-end">
+            <span class="endings" id="endings" role="radiogroup" aria-label="Line endings">
+              <span aria-hidden="true">Line endings:</span>
+              <span class="segmented">
+                <label title="Lines end in \n"><input type="radio" name="endings" value="lf" checked><span>LF</span></label>
+                <label title="Lines end in \r\n, as in Windows files"><input type="radio" name="endings" value="crlf"><span>CRLF</span></label>
+              </span>
+            </span>
+            <span id="other-endings" hidden></span>
+            <span class="engine">JavaScript (your browser)</span>
+          </span>
+        </p>
+        <p class="note endings-tip" id="endings-tip" hidden>Tip: in JavaScript, <code>$</code> with flag m also matches before <code>\r</code>, so Windows line endings need no <code>\r?</code> here. Many other languages do need <code>\r?$</code>.</p>
+      </section>
+
+      <div class="workbench" id="workbench">
+        <aside class="column reference" id="reference" aria-labelledby="reference-title">
+          <h2 class="side-title" id="reference-title">Quick reference</h2>
+          <h3>Characters</h3>
+          <dl>
+            <div><dt class="mono"><code>.</code></dt><dd>any character except a line break</dd></div>
+            <div><dt class="mono"><code>\d</code> <code>\D</code></dt><dd>a digit · not a digit</dd></div>
+            <div><dt class="mono"><code>\w</code> <code>\W</code></dt><dd>a letter, digit or _ · anything else</dd></div>
+            <div><dt class="mono"><code>\s</code> <code>\S</code></dt><dd>whitespace · not whitespace</dd></div>
+            <div><dt class="mono"><code>[abc]</code></dt><dd>a, b or c</dd></div>
+            <div><dt class="mono"><code>[^abc]</code></dt><dd>anything but a, b or c</dd></div>
+            <div><dt class="mono"><code>[a-z]</code></dt><dd>a to z</dd></div>
+            <div><dt class="mono"><code>\.</code></dt><dd>a dot; \ makes a special character plain</dd></div>
+            <div><dt class="mono"><code>\p{L}</code></dt><dd>any letter (flag u or v)</dd></div>
+          </dl>
+          <h3>How many</h3>
+          <dl>
+            <div><dt class="mono"><code>*</code></dt><dd>0 or more</dd></div>
+            <div><dt class="mono"><code>+</code></dt><dd>1 or more</dd></div>
+            <div><dt class="mono"><code>?</code></dt><dd>0 or 1</dd></div>
+            <div><dt class="mono"><code>{3}</code> <code>{2,5}</code></dt><dd>exactly 3 · 2 to 5</dd></div>
+            <div><dt class="mono"><code>*?</code> <code>+?</code></dt><dd>as few as possible</dd></div>
+          </dl>
+          <h3>Where</h3>
+          <dl>
+            <div><dt class="mono"><code>^</code> <code>$</code></dt><dd>start · end (of a line with flag m)</dd></div>
+            <div><dt class="mono"><code>\b</code> <code>\B</code></dt><dd>a word edge · not a word edge</dd></div>
+            <div><dt class="mono"><code>(?=…)</code></dt><dd>followed by</dd></div>
+            <div><dt class="mono"><code>(?!…)</code></dt><dd>not followed by</dd></div>
+            <div><dt class="mono"><code>(?&lt;=…)</code></dt><dd>after</dd></div>
+            <div><dt class="mono"><code>(?&lt;!…)</code></dt><dd>not after</dd></div>
+          </dl>
+          <h3>Groups</h3>
+          <dl>
+            <div><dt class="mono"><code>(…)</code></dt><dd>a numbered group</dd></div>
+            <div><dt class="mono"><code>(?&lt;name&gt;…)</code></dt><dd>a named group</dd></div>
+            <div><dt class="mono"><code>(?:…)</code></dt><dd>a group that is not captured</dd></div>
+            <div><dt class="mono"><code>a|b</code></dt><dd>a or b</dd></div>
+            <div><dt class="mono"><code>\1</code> <code>\k&lt;name&gt;</code></dt><dd>the same text as that group</dd></div>
+          </dl>
+        </aside>
+        <div class="resizer" id="resize-left" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the reference column" aria-controls="reference"></div>
+
+        <section class="column middle" aria-label="Text">
+          <div class="column-head">
+            <div class="tabs" id="tabs" role="tablist" aria-label="What to show">
+              <button type="button" role="tab" id="tab-text" data-tab="text" aria-controls="text-panel" aria-selected="true">Test text</button>
+              <button type="button" role="tab" id="tab-replace" data-tab="replace" aria-controls="replace-panel" aria-selected="false" tabindex="-1">Replace</button>
+              <button type="button" role="tab" id="tab-split" data-tab="split" aria-controls="split-panel" aria-selected="false" tabindex="-1">Split</button>
+            </div>
+            <button type="button" class="button small ghost" id="reference-toggle" aria-expanded="false" aria-controls="reference">Reference</button>
+          </div>
+
+          <div class="panel" id="text-panel" role="tabpanel" aria-labelledby="tab-text">
+            <div class="panel-bar">
+              <span id="line-count"></span>
+              <span id="save-note" hidden>over 100 KB, so not remembered</span>
+              <button type="button" class="button small" id="open-file">Open file</button>
+              <input type="file" id="file" aria-hidden="true" tabindex="-1" hidden>
+            </div>
+            <p class="file-note note" id="file-note" role="status" hidden></p>
+            <div class="panel-bar" id="large-bar" hidden>
+              <span id="large-size"></span>
+              <button type="button" class="button small" id="edit-large">Edit</button>
+            </div>
+            <div class="text-area">
+              <div class="editor mono" id="editor">
+                <div class="sheet">
+                  <div class="line-numbers" id="line-numbers" aria-hidden="true"></div>
+                  <div class="sheet-text">
+                    <div class="layer" id="layer" aria-hidden="true"></div>
+                    <textarea id="text" aria-label="Test text" rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"></textarea>
+                  </div>
+                </div>
+              </div>
+              <div class="mono" id="large-view" role="region" aria-label="Test text, read-only" tabindex="0" hidden></div>
+              <div class="drop-hint" id="drop-hint">
+                <p class="drop-title">Type or paste text, or drop a file here</p>
+                <button type="button" class="link" id="example">Try an example</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel" id="replace-panel" role="tabpanel" aria-labelledby="tab-replace" hidden>
+            <div class="replace-input">
+              <label for="replacement">Replace with</label>
+              <textarea class="mono" id="replacement" rows="1" aria-describedby="replace-help" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"></textarea>
+              <p class="note" id="replace-help"><code>$1</code> group 1 · <code>$&lt;name&gt;</code> named group · <code>$&amp;</code> the match · <code>$`</code> text before · <code>$'</code> text after · <code>$$</code> a dollar sign</p>
+            </div>
+            <div class="panel-bar">
+              <span id="replace-status" role="status"></span>
+              <button type="button" class="button small" id="copy-replaced">Copy result</button>
+            </div>
+            <div class="mono" id="replace-preview" role="region" aria-label="Result" tabindex="0"></div>
+          </div>
+
+          <div class="panel" id="split-panel" role="tabpanel" aria-labelledby="tab-split" hidden>
+            <div class="panel-bar">
+              <span id="split-status" role="status"></span>
+              <button type="button" class="button small" id="copy-split">Copy as JSON</button>
+            </div>
+            <div class="list-scroller" tabindex="0" role="region" aria-label="Parts">
+              <ol class="virtual-list parts" id="split-list"></ol>
+            </div>
+          </div>
+        </section>
+
+        <div class="resizer" id="resize-right" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the matches column" aria-controls="matches"></div>
+        <section class="column matches" id="matches" aria-labelledby="matches-title">
+          <div class="column-head">
+            <h2 id="matches-title">Matches</h2>
+            <div class="nav" role="group" aria-label="Go through the matches">
+              <button type="button" id="previous" class="icon-button" aria-label="Previous match" title="Previous match (Alt+↑)" aria-keyshortcuts="Alt+ArrowUp">‹</button>
+              <span id="position" class="position"></span>
+              <button type="button" id="next" class="icon-button" aria-label="Next match" title="Next match (Alt+↓)" aria-keyshortcuts="Alt+ArrowDown">›</button>
+            </div>
+          </div>
+          <p class="match-note note" id="match-note" hidden></p>
+          <p class="match-note note" id="match-empty"></p>
+          <div class="list-scroller">
+            <ol class="virtual-list" id="match-list"></ol>
+          </div>
+          <div class="column-foot">
+            <button type="button" class="button small" id="copy-matches">Copy matches</button>
+            <button type="button" class="button small" id="copy-json">Copy as JSON</button>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <nav class="phone-tabs" aria-label="Show">
+      <button type="button" data-tab="text">Text</button>
+      <button type="button" data-tab="matches">Matches</button>
+      <button type="button" data-tab="replace">Replace</button>
+      <button type="button" data-tab="reference">Reference</button>
+    </nav>
+    <div class="tooltip" id="tooltip" aria-hidden="true" hidden></div>
+    <p class="sr-only" id="announce" aria-live="polite"></p>
+  </div>
+
+  <script src="assets/js/text-files.js"></script>
+  <script src="assets/js/highlight.js"></script>
   <script src="assets/js/regex-core.js"></script>
   <script src="assets/js/regex-worker.js"></script>
   <script src="assets/js/runner.js"></script>
+  <script src="assets/js/text-view.js"></script>
+  <script src="assets/js/editor.js"></script>
+  <script src="assets/js/virtual-list.js"></script>
+  <script src="assets/js/matches-panel.js"></script>
   <script src="assets/js/app.js"></script>
 </body>
 </html>

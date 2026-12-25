@@ -114,6 +114,7 @@ test('a timeout stops the worker and starts a fresh one', async (t) => {
   assert.deepEqual(await run, {
     timedOut: true,
     message: 'This pattern took too long on this text. It may be backtracking too much.',
+    limit: 1,
   });
   assert.equal(workers[0].terminated, true);
   assert.equal(workers.length, 2);
@@ -141,6 +142,17 @@ test('the time limit is a saved setting from 0.25 to 5 seconds', async (t) => {
   workers[0].ready();
   t.mock.timers.tick(250);
   assert.equal((await run).timedOut, true);
+});
+
+test('a run can have its own time limit, up to 5 seconds', async (t) => {
+  const { RegexRunner, workers } = load();
+  const run = RegexRunner.run(request(), 60);
+  workers[0].ready();
+  t.mock.timers.tick(4999);
+  assert.equal(workers[0].terminated, false);
+  t.mock.timers.tick(1);
+  assert.equal((await run).limit, 5);
+  assert.equal(RegexRunner.timeLimit(), 1);
 });
 
 for (const [name, options, failBlob] of [

@@ -6,7 +6,8 @@ const { test, expect } = require('@playwright/test');
 
 const FILE_URL = pathToFileURL(path.join(__dirname, '..', '..', 'index.html')).href;
 const DARK = 'rgb(28, 28, 28)';
-const LIGHT = 'rgb(232, 232, 232)';
+const LIGHT = 'rgb(242, 242, 242)';
+const DARK_SELECTED = 'rgb(232, 232, 232)';
 
 async function checkPage(context, url, networkUrl) {
   const requests = [];
@@ -30,7 +31,7 @@ async function checkPage(context, url, networkUrl) {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto(url);
     await expect(page.getByRole('heading', { name: 'RegexLab' })).toBeVisible();
-    await expect(page.getByText('Coming soon')).toBeVisible();
+    await expect(page.getByText('Type a pattern to see its matches')).toBeVisible();
     await expectActive('System');
     await expect(body).toHaveCSS('background-color', DARK);
     await page.emulateMedia({ colorScheme: 'light' });
@@ -41,7 +42,7 @@ async function checkPage(context, url, networkUrl) {
     await button('Dark').click();
     await expectActive('Dark');
     await expect(body).toHaveCSS('background-color', DARK);
-    await expect(button('Dark')).toHaveCSS('background-color', LIGHT);
+    await expect(button('Dark')).toHaveCSS('background-color', DARK_SELECTED);
     await page.reload();
     await expectActive('Dark');
     await expect(body).toHaveCSS('background-color', DARK);
@@ -58,12 +59,18 @@ async function checkPage(context, url, networkUrl) {
     await expect(body).toHaveCSS('background-color', DARK);
   });
 
+  await test.step('matches', async () => {
+    await page.getByRole('button', { name: 'Try an example' }).click();
+    await expect(page.getByText('3 matches')).toBeVisible();
+  });
+
   await test.step('makes no outside request and has no errors', async () => {
     // From the page itself: browsers may change the case of a drive letter.
     const home = new URL('.', page.url()).href;
     // Firefox does not report file: loads, only network requests.
     if (url === networkUrl) expect(requests).toContain(`${home}assets/js/app.js`);
-    expect(requests.filter((request) => !request.startsWith(home) && !request.startsWith('data:'))).toEqual([]);
+    // blob: is the engine's own worker.
+    expect(requests.filter((request) => !request.startsWith(home) && !/^(data|blob):/.test(request))).toEqual([]);
     expect(problems).toEqual([]);
   });
 

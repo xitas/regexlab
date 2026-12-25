@@ -7,11 +7,16 @@ const ROOT = path.join(__dirname, '..', '..');
 
 // The file in assets/js that defines each global.
 const FILES = {
+  Highlight: 'highlight.js',
+  MatchesPanel: 'matches-panel.js',
   RegexCore: 'regex-core.js',
   RegexRunner: 'runner.js',
   RegexWorker: 'regex-worker.js',
   Settings: 'settings.js',
+  TextFiles: 'text-files.js',
+  TextView: 'text-view.js',
   Theme: 'theme.js',
+  VirtualList: 'virtual-list.js',
 };
 
 // Runs page scripts together, the way <script> tags share globals, and returns
@@ -29,6 +34,7 @@ function fakeStorage(initial = {}) {
     items,
     getItem: (key) => (items.has(key) ? items.get(key) : null),
     setItem: (key, value) => void items.set(key, String(value)),
+    removeItem: (key) => void items.delete(key),
   };
 }
 

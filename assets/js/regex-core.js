@@ -59,9 +59,35 @@ const RegexCore = (function build() {
   }
 
   // Counts and names the groups by matching an empty alternative placed first.
+  // groupLabels has the name of each numbered group, or null.
   function describeGroups(regex) {
     const match = new RegExp(`|${regex.source}`, regex.flags).exec('');
-    return { groupCount: match.length - 1, groupNames: Object.keys(match.groups ?? {}) };
+    const groupCount = match.length - 1;
+    const groupNames = Object.keys(match.groups ?? {});
+    return { groupCount, groupNames, groupLabels: groupNames.length ? readLabels(regex) : Array(groupCount).fill(null) };
+  }
+
+  // JavaScript does not say which number a named group has, so this finds the
+  // capturing parentheses of a valid pattern.
+  function readLabels({ source, flags }) {
+    const labels = [];
+    let classDepth = 0;
+    for (let at = 0; at < source.length; at++) {
+      const char = source[at];
+      if (char === '\\') at++;
+      else if (char === '[' && (classDepth === 0 || flags.includes('v'))) classDepth++;
+      else if (char === ']' && classDepth) classDepth--;
+      else if (char === '(' && !classDepth) {
+        if (source[at + 1] !== '?') labels.push(null);
+        else if (/^<[^=!]/.test(source.slice(at + 2, at + 4))) {
+          const name = source.slice(at + 3, source.indexOf('>', at));
+          labels.push(
+            name.replace(/\\u(?:\{([^}]+)\}|(.{4}))/g, (_, long, short) => String.fromCodePoint(parseInt(long ?? short, 16))),
+          );
+        }
+      }
+    }
+    return labels;
   }
 
   // Finds all matches with g or y, otherwise the first. The result is compact:
@@ -69,7 +95,7 @@ const RegexCore = (function build() {
   // match, each numbered group and each name in turn, or -1 and -1 for a group
   // that did not take part. readMatch() turns an entry into an object.
   function match(regex, text) {
-    const { groupCount, groupNames } = describeGroups(regex);
+    const { groupCount, groupNames, groupLabels } = describeGroups(regex);
     const all = regex.global || regex.sticky;
     const found = [];
     const add = (span) => (span ? found.push(span[0], span[1]) : found.push(-1, -1));
@@ -98,6 +124,7 @@ const RegexCore = (function build() {
       note,
       groupCount,
       groupNames,
+      groupLabels,
       stride: 2 * (1 + groupCount + groupNames.length),
       positions: Int32Array.from(found),
     };
@@ -224,7 +251,8 @@ const RegexCore = (function build() {
 
   // Does everything one request asks for:
   // { pattern, flags, text, replacement?: string, split?: { limit?: number } }.
-  // Returns { error } or { match, replace?, split? }.
+  // Returns { error } or { match, replace?, split? }, where match also has the
+  // time it took in milliseconds.
   function run(request) {
     const { text } = request;
     const textError = checkText(text);
@@ -232,7 +260,9 @@ const RegexCore = (function build() {
     const { regex, error } = compile(request.pattern, request.flags);
     if (error) return { error };
     try {
+      const started = performance.now();
       const result = { match: match(regex, text) };
+      result.match.time = performance.now() - started;
       if (request.replacement !== undefined) result.replace = replace(regex, text, request.replacement);
       if (request.split) result.split = split(regex, text, request.split.limit);
       return result;
