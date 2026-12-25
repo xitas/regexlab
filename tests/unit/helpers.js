@@ -7,10 +7,15 @@ const ROOT = path.join(__dirname, '..', '..');
 
 // The file in assets/js that defines each global.
 const FILES = {
+  CheatSheet: 'cheat-sheet.js',
   Highlight: 'highlight.js',
   MatchesPanel: 'matches-panel.js',
+  PatternField: 'pattern-field.js',
   RegexCore: 'regex-core.js',
+  RegexExplain: 'regex-explain.js',
+  RegexParse: 'regex-parse.js',
   RegexRunner: 'runner.js',
+  RegexSlow: 'regex-slow.js',
   RegexWorker: 'regex-worker.js',
   Settings: 'settings.js',
   TextFiles: 'text-files.js',
