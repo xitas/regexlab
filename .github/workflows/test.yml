@@ -27,6 +27,18 @@ jobs:
       - run: npm test
       - run: npm run test:slow
 
+  # Runs the generated code. This machine comes with all the languages.
+  ports:
+    name: ports
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm run test:ports
+
   browser:
     name: browser-${{ matrix.browser }}
     runs-on: ubuntu-latest

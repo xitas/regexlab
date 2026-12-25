@@ -16,6 +16,13 @@ test('the browser jobs use the image of the installed Playwright version', () =>
   assert.doesNotMatch(workflow, /playwright install/);
 });
 
+test('the ports job runs on a machine that has the languages', () => {
+  const job = workflow.match(/^  ports:\n([\s\S]*?)(?=^  \w)/m)[1];
+  assert.match(job, /^    runs-on: ubuntu-latest$/m);
+  assert.match(job, /^      - run: npm run test:ports$/m);
+  assert.doesNotMatch(job, /container:/);
+});
+
 // The rules for master on GitHub require checks with these names.
 test('the jobs keep the names that merging requires', () => {
   assert.match(workflow, /^    name: unit$/m);
