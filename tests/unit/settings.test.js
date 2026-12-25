@@ -26,6 +26,19 @@ test('returns the fallback for missing and unreadable values', () => {
   assert.equal(settings.get('bad', 7), 7);
 });
 
+test('removes values, saved or not', () => {
+  const localStorage = fakeStorage({ 'regexlab.a': '1', other: '2' });
+  const settings = load({ localStorage });
+  settings.remove('a');
+  assert.equal(settings.get('a'), null);
+  assert.deepEqual([...localStorage.items.keys()], ['other']);
+
+  const blocked = load({});
+  blocked.set('a', 1);
+  blocked.remove('a');
+  assert.equal(blocked.get('a'), null);
+});
+
 test('keeps values in memory when storage access throws', () => {
   const settings = load({
     get localStorage() {

@@ -46,7 +46,7 @@ const RegexRunner = (() => {
   let ready = false;
   let startTimer;
   let lastId = 0;
-  let current = null; // The newest run, until it is settled: { id, request, resolve, sent, timer }.
+  let current = null; // The newest run, until it is settled: { id, request, limit, resolve, sent, timer }.
 
   // The time limit in seconds.
   function timeLimit() {
@@ -134,12 +134,13 @@ const RegexRunner = (() => {
   // starting a worker does not count.
   function send() {
     if (!current) return;
+    const { limit } = current;
     current.sent = true;
     current.timer = setTimeout(() => {
       stopWorker();
-      settle({ timedOut: true, message: TIMED_OUT });
+      settle({ timedOut: true, message: TIMED_OUT, limit });
       startWorker();
-    }, timeLimit() * 1000);
+    }, current.limit * 1000);
     worker.postMessage({ id: current.id, request: current.request });
   }
 
@@ -158,14 +159,15 @@ const RegexRunner = (() => {
     settle({ cancelled: true });
   }
 
-  // Runs a RegexCore request and cancels the previous one. Resolves with the
-  // result of RegexCore.run(), { timedOut: true, message } or
+  // Runs a RegexCore request and cancels the previous one. `limit` replaces the
+  // saved time limit for this run. Resolves with the result of
+  // RegexCore.run(), { timedOut: true, message, limit } or
   // { cancelled: true }. A result computed on the page also has
   // { unprotected: true, message }.
-  function run(request) {
+  function run(request, limit = timeLimit()) {
     cancel();
     return new Promise((resolve) => {
-      current = { id: ++lastId, request, resolve, sent: false, timer: undefined };
+      current = { id: ++lastId, request, limit: clamp(limit), resolve, sent: false, timer: undefined };
       // Checked here to avoid copying a huge text to the worker.
       const error = RegexCore.checkText(request.text);
       if (error) settle({ error });
@@ -174,5 +176,5 @@ const RegexRunner = (() => {
     });
   }
 
-  return { run, cancel, mode, timeLimit, setTimeLimit };
+  return { MAX_LIMIT, run, cancel, mode, timeLimit, setTimeLimit };
 })();

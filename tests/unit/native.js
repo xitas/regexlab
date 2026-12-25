@@ -24,6 +24,7 @@ function checkMatches(pattern, flags, text) {
   const result = RegexCore.match(regex, text);
   const expected = nativeMatches(pattern, flags, text);
   assert.equal(result.count, expected.length);
+  assert.equal(result.groupLabels.length, result.groupCount);
   const matches = expected.map((native, i) => {
     const match = RegexCore.readMatch(result, text, i);
     assert.equal(match.index, native.index);
@@ -34,6 +35,12 @@ function checkMatches(pattern, flags, text) {
       Object.entries(match.named).map(([name, group]) => [name, textOf(group)]),
       Object.entries(native.groups ?? {}),
     );
+    // The labels must name the right group numbers.
+    for (const [name, group] of Object.entries(match.named)) {
+      const same = match.groups.filter((_, g) => result.groupLabels[g] === name);
+      assert.ok(same.length > 0, name);
+      assert.deepEqual(same.find(Boolean), group);
+    }
     for (const group of [...match.groups, ...Object.values(match.named)]) {
       if (group) assert.equal(text.slice(group.index, group.end), group.text);
     }

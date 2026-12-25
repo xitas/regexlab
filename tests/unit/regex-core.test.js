@@ -100,6 +100,14 @@ test('tells a group that matched nothing from one that did not take part', () =>
   assert.equal(matches[0].named.n, undefined);
 });
 
+test('labels groups with their names by number', () => {
+  const labels = (pattern, flags = '') => RegexCore.match(new RegExp(pattern, flags), '').groupLabels;
+  assert.deepEqual(labels('(a)(b)'), [null, null]);
+  assert.deepEqual(labels('(?:x)(a)(?<n>b(c))(?=d)(?<!e)(?<=f)(?<\\u{61}\\u0062>g)'), [null, 'n', null, 'ab']);
+  assert.deepEqual(labels('\\((?<n>a)[(](?:[^\\](]|[[])(b)'), ['n', null]);
+  if (supports('', 'v')) assert.deepEqual(labels(String.raw`[\w--[\(]](?<n>a)[\q{\(|x}](b)`, 'v'), ['n', null]);
+});
+
 test('explains that only the first match was looked for', () => {
   const note = (pattern, flags) => checkMatches(pattern, flags, 'aa').result.note;
   assert.equal(note('a', ''), 'Only the first match — add g for all');
