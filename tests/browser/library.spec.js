@@ -234,7 +234,7 @@ test('shares work in a link', async ({ page, browser, baseURL }, testInfo) => {
   await page.getByRole('tab', { name: 'Replace' }).click();
   await page.getByLabel('Replace with').fill('[$<x>]');
 
-  await page.keyboard.press('Control+Shift+C');
+  await page.keyboard.press('Alt+l');
   const dialog = page.getByRole('dialog', { name: 'Copy share link' });
   await expect(dialog).toContainText('Anyone with this link can read what is in it.');
   await expect(dialog).toContainText('after the #, which browsers never send to a server.');
