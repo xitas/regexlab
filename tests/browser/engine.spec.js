@@ -3,11 +3,31 @@
 const http = require('node:http');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { test, expect } = require('@playwright/test');
+const { test: base, expect } = require('@playwright/test');
 
 const FILE_URL = pathToFileURL(path.join(__dirname, '..', '..', 'index.html')).href;
 
-async function checkEngine(page, url, modes) {
+// `target` is the address of a server that nothing may reach during a test.
+const test = base.extend({
+  target: async ({}, use) => {
+    const hits = [];
+    const server = http.createServer((request, response) => {
+      hits.push(request.url);
+      response.setHeader('Access-Control-Allow-Origin', '*');
+      response.end();
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const target = `http://127.0.0.1:${server.address().port}/`;
+    await use(target);
+    expect(hits).toEqual([]);
+    // Proves the server would have noticed.
+    await fetch(target);
+    expect(hits).toEqual(['/']);
+    server.close();
+  },
+});
+
+async function checkEngine(page, url, mode) {
   const run = (request) => page.evaluate((r) => RegexRunner.run(r), request);
   const quick = { pattern: '(?<n>a)|(b)', flags: 'g', text: 'ab', replacement: '[$<n>]', split: {} };
   await page.goto(url);
@@ -28,7 +48,7 @@ async function checkEngine(page, url, modes) {
       replaced: '[a][]',
       parts: ['', 'a', undefined, '', undefined, 'b', ''],
     });
-    expect(modes).toContain(await page.evaluate(() => RegexRunner.mode()));
+    expect(await page.evaluate(() => RegexRunner.mode())).toBe(mode);
   });
 
   await test.step('a catastrophic pattern times out while the page stays responsive', async () => {
@@ -57,12 +77,13 @@ async function checkEngine(page, url, modes) {
 
   await test.step('a fresh run works afterwards', async () => {
     expect((await run(quick)).match.count).toBe(2);
-    expect(modes).toContain(await page.evaluate(() => RegexRunner.mode()));
+    expect(await page.evaluate(() => RegexRunner.mode())).toBe(mode);
   });
 }
 
-async function checkNoNetwork(page, target) {
-  const outcome = await page.workers().at(-1).evaluate(async (url) => {
+// Every network function must be gone from the worker.
+async function checkNoNetworkFunctions(worker, target) {
+  const outcome = await worker.evaluate(async (url) => {
     const attempts = {
       fetch: () => fetch(url),
       XMLHttpRequest: () => {
@@ -91,29 +112,46 @@ async function checkNoNetwork(page, target) {
   expect(new Set(Object.values(outcome))).toEqual(new Set(['ReferenceError']));
 }
 
-test('the engine runs safely in a worker, served and from disk', async ({ browser, baseURL, browserName }) => {
-  const hits = [];
-  const server = http.createServer((request, response) => {
-    hits.push(request.url);
-    response.setHeader('Access-Control-Allow-Origin', '*');
-    response.end();
-  });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const target = `http://127.0.0.1:${server.address().port}/`;
+// Uses a Blob worker that still has fetch, so only the policy it inherits from
+// the page can stop it.
+async function checkPolicyCoversBlobWorkers(page, target) {
+  const outcome = await page.evaluate(
+    (url) =>
+      new Promise((resolve, reject) => {
+        const code = `
+          addEventListener('securitypolicyviolation', (event) => postMessage(event.effectiveDirective));
+          fetch(${JSON.stringify(url)}).then(() => postMessage('not blocked'), () => {});
+        `;
+        const worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+        worker.onmessage = ({ data }) => resolve(data);
+        worker.onerror = () => reject(new Error('The worker did not start'));
+      }),
+    target,
+  );
+  expect(outcome).toBe('connect-src');
+}
 
-  // Firefox may or may not start a worker file from disk, depending on settings.
-  const fromDisk = browserName === 'chromium' ? ['blob'] : ['file', 'blob'];
-  for (const [url, modes] of [[baseURL, ['file']], [FILE_URL, fromDisk]]) {
+test('the engine runs in a Blob worker, served and from disk', async ({ browser, baseURL, target }) => {
+  for (const url of [baseURL, FILE_URL]) {
     await test.step(new URL(url).protocol, async () => {
       const page = await browser.newPage();
-      await checkEngine(page, url, modes);
-      await test.step('the worker has no network access', () => checkNoNetwork(page, target));
+      await checkEngine(page, url, 'blob');
+      await test.step('the worker has no network functions', () => checkNoNetworkFunctions(page.workers().at(-1), target));
+      await test.step("the page's policy covers Blob workers", () => checkPolicyCoversBlobWorkers(page, target));
       await page.close();
     });
   }
-  // Proves the server would have noticed.
-  expect(hits).toEqual([]);
-  await fetch(target);
-  expect(hits).toEqual(['/']);
-  server.close();
+});
+
+test('without Blob workers, the worker file takes over', async ({ page, baseURL, target }) => {
+  await page.addInitScript(() => {
+    window.Worker = class extends Worker {
+      constructor(url) {
+        if (url.startsWith('blob:')) throw new Error('Blob workers are blocked by this test');
+        super(url);
+      }
+    };
+  });
+  await checkEngine(page, baseURL, 'file');
+  await checkNoNetworkFunctions(page.workers().at(-1), target);
 });

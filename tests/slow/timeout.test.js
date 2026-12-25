@@ -24,6 +24,8 @@ test('a catastrophic pattern times out promptly and leaves a working worker', as
   const running = new Set();
   class Worker {
     constructor(url) {
+      // Threads can't load Blob URLs; the browser tests cover that worker.
+      if (url.startsWith('blob:')) throw new Error('No Blob workers here');
       this.thread = new threads.Worker(BROWSER_GLOBALS, { eval: true, workerData: url });
       running.add(this.thread);
       this.thread.on('message', (data) => this.onmessage({ data }));
