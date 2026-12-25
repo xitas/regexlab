@@ -38,19 +38,24 @@ function compare(unicodeFlag) {
   const pick = (list) => list[random(list.length)];
   const many = (list, most) => Array.from({ length: random(most + 1) }, () => pick(list)).join('');
 
-  // The V8 in Node 24 accepts a named group inside one of the same name, though
-  // the standard and current browsers do not, and then its own methods disagree.
-  // `outer` lists the names to avoid.
+  // The V8 in Node 24 accepts some patterns that use a name twice in the same
+  // alternative, inside or after the first group, though the standard and
+  // current browsers do not, and then its own methods disagree. So a name is
+  // repeated only in another alternative. `outer` lists the names to avoid.
   const pattern = (depth, outer = []) => {
-    const group = () => {
-      const open = pick(GROUPS.filter((start) => !outer.includes(start)));
-      return `${open}${pattern(depth - 1, open.endsWith('>') ? [...outer, open] : outer)})`;
+    const group = (used) => {
+      const open = pick(GROUPS.filter((start) => !used.includes(start)));
+      return `${open}${pattern(depth - 1, open.endsWith('>') ? [...used, open] : used)})`;
     };
-    const sequence = () =>
-      Array.from({ length: 1 + random(3) }, () => {
-        const atom = depth && random(3) === 0 ? group() : pick(ATOMS);
-        return random(3) === 0 ? atom + pick(QUANTIFIERS) : atom;
-      }).join('');
+    const sequence = () => {
+      let source = '';
+      for (let left = 1 + random(3); left > 0; left--) {
+        const used = [...outer, ...(source.match(/\(\?<\w>/g) ?? [])];
+        source += depth && random(3) === 0 ? group(used) : pick(ATOMS);
+        if (random(3) === 0) source += pick(QUANTIFIERS);
+      }
+      return source;
+    };
     return random(4) === 0 ? `${sequence()}|${sequence()}` : sequence();
   };
 
