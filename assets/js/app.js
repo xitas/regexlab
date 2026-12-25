@@ -61,8 +61,8 @@ const App = (() => {
   const preview = TextView.create($('replace-preview'));
   const panel = MatchesPanel.create($('match-list'), {
     onPick(index, byPointer) {
-      go(index, byPointer && !isPhone());
-      if (byPointer && !isPhone() && tab !== 'text') setTab('text');
+      go(index, byPointer && !phone.matches);
+      if (byPointer && !phone.matches && tab !== 'text') setTab('text');
     },
     onShow(index) {
       go(index, false);
@@ -82,7 +82,7 @@ const App = (() => {
     item.append(row);
   });
 
-  const isPhone = () => window.matchMedia('(max-width: 40rem)').matches;
+  const phone = window.matchMedia('(max-width: 40rem)'); // As in style.css.
 
   // ===== Pattern bar =====
 
@@ -96,7 +96,11 @@ const App = (() => {
     if (!input.value) input.style.width = '';
     $('flags-text').textContent = `/${flagText()}`;
     for (const button of all('[data-flag]')) button.setAttribute('aria-pressed', String(flags.has(button.dataset.flag)));
-    $('copy-pattern').disabled = !input.value;
+    // The button for the rest of the flags shows when one of them is on.
+    const more = all('#flag-sheet [aria-pressed="true"]').map((button) => button.dataset.flag);
+    $('more-flags').classList.toggle('flag-on', more.length > 0);
+    $('more-flags').setAttribute('aria-label', more.length ? `More flags, on: ${more.join(', ')}` : 'More flags');
+    $('copy-pattern').disabled = $('menu-copy-pattern').disabled = !input.value;
     showEndingsTip();
   }
 
@@ -167,12 +171,12 @@ const App = (() => {
     $('pattern').toggleAttribute('aria-invalid', Boolean(error));
     $('pattern-error').hidden = !error;
     $('pattern-error-text').textContent = error?.message ?? '';
-    $('slow-banner').hidden = !timedOut;
     if (timedOut) {
       $('slow-title').textContent = `Stopped after ${limit} ${limit === 1 ? 'second' : 'seconds'}`;
       $('slow-message').textContent = message;
       $('allow-longer').hidden = limit >= RegexRunner.MAX_LIMIT;
     }
+    $('slow-banner').hidden = !timedOut;
     if (failed) showStatus(error ? 'No result' : 'Stopped');
   }
 
@@ -315,6 +319,7 @@ const App = (() => {
   const endsInDollar = () => /(?:^|[^\\])(?:\\\\)*\$$/.test($('pattern').value);
 
   function showEndingsTip() {
+    $('crlf-on').hidden = lineBreak() === '\n';
     $('endings-tip').hidden = lineBreak() === '\n' || !flags.has('m') || !endsInDollar();
   }
 
@@ -493,6 +498,21 @@ const App = (() => {
 
   // ===== Menu =====
 
+  // On phones the header has only the ⋯ menu, which also holds the theme switch
+  // and the line endings.
+  function arrange() {
+    openMenu(false);
+    openFlagSheet(false);
+    $(phone.matches ? 'header-actions' : 'pattern-row').append($('more-holder'));
+    $(phone.matches ? 'menu-theme' : 'header-actions').append($('theme-switch'));
+    $(phone.matches ? 'menu-endings' : 'status-end').prepend($('endings'));
+  }
+
+  function openFlagSheet(open) {
+    $('flag-sheet').classList.toggle('open', open);
+    $('more-flags').setAttribute('aria-expanded', String(open));
+  }
+
   function openMenu(open) {
     $('more-menu').hidden = !open;
     $('more').setAttribute('aria-expanded', String(open));
@@ -583,7 +603,10 @@ const App = (() => {
       $('pattern').focus();
     });
     for (const button of all('[data-flag]')) button.addEventListener('click', () => toggleFlag(button.dataset.flag));
-    $('copy-pattern').addEventListener('click', (event) => copy(event.currentTarget, patternLiteral()));
+    for (const id of ['copy-pattern', 'menu-copy-pattern']) {
+      $(id).addEventListener('click', (event) => copy(event.currentTarget, patternLiteral()));
+    }
+    $('more-flags').addEventListener('click', () => openFlagSheet(!$('flag-sheet').classList.contains('open')));
     $('allow-longer').addEventListener('click', () => {
       $('slow-banner').hidden = true;
       $('pattern').focus();
@@ -687,12 +710,17 @@ const App = (() => {
     });
     document.addEventListener('pointerdown', (event) => {
       if (!event.target.closest('.more')) openMenu(false);
+      if (!event.target.closest('#flag-sheet, #more-flags')) openFlagSheet(false);
     });
 
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && !$('more-menu').hidden) {
         openMenu(false);
         $('more').focus();
+      }
+      if (event.key === 'Escape' && $('flag-sheet').classList.contains('open')) {
+        openFlagSheet(false);
+        $('more-flags').focus();
       }
       if (event.altKey && !event.ctrlKey && !event.metaKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
         event.preventDefault();
@@ -706,6 +734,8 @@ const App = (() => {
     window.addEventListener('pagehide', () => saveTimer && save());
   }
 
+  phone.addEventListener('change', arrange);
+  arrange();
   showTheme();
   connect();
   load();
