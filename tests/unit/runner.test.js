@@ -8,7 +8,7 @@ const NAMES = ['Settings', 'RegexCore', 'RegexWorker', 'RegexRunner'];
 const request = (text = 'aba') => ({ pattern: 'a', flags: 'g', text });
 
 // Loads the runner with fake workers that do only what a test tells them to.
-// `refuse` says which worker URLs throw, as Chromium does from file://.
+// `refuse` says which worker URLs throw.
 function load({ refuse = () => false, stored } = {}) {
   const workers = [];
   class Worker {
@@ -44,18 +44,18 @@ function load({ refuse = () => false, stored } = {}) {
 
 test.beforeEach((t) => t.mock.timers.enable({ apis: ['setTimeout'] }));
 
-test('starts the worker file on the first run and sends once it is ready', async () => {
+test('starts a Blob worker on the first run and sends once it is ready', async () => {
   const { RegexRunner, workers } = load();
   assert.equal(workers.length, 0);
   const run = RegexRunner.run(request());
-  assert.equal(workers[0].url, 'http://localhost/regexlab/assets/js/regex-worker.js');
+  assert.match(workers[0].url, /^blob:/);
   assert.equal(workers[0].sent.length, 0);
   assert.equal(RegexRunner.mode(), null);
   workers[0].ready();
   assert.deepEqual(workers[0].sent[0].request, request());
   workers[0].reply('result');
   assert.equal(await run, 'result');
-  assert.equal(RegexRunner.mode(), 'file');
+  assert.equal(RegexRunner.mode(), 'blob');
 
   const second = RegexRunner.run(request());
   workers[0].reply('second');
@@ -143,21 +143,21 @@ test('the time limit is a saved setting from 0.25 to 5 seconds', async (t) => {
   assert.equal((await run).timedOut, true);
 });
 
-for (const [name, options, failFile] of [
-  ['throws', { refuse: (url) => url.startsWith('http') }, () => {}],
+for (const [name, options, failBlob] of [
+  ['throws', { refuse: (url) => url.startsWith('blob:') }, () => {}],
   ['reports an error', {}, (workers) => workers[0].fail()],
   ['stays silent', {}, (workers, t) => t.mock.timers.tick(5000)],
 ]) {
-  test(`uses a Blob worker when the worker file ${name}`, async (t) => {
+  test(`uses the worker file when the Blob worker ${name}`, async (t) => {
     const { RegexRunner, workers } = load(options);
     const run = RegexRunner.run(request());
-    failFile(workers, t);
+    failBlob(workers, t);
     const worker = workers.at(-1);
-    assert.match(worker.url, /^blob:/);
+    assert.equal(worker.url, 'http://localhost/regexlab/assets/js/regex-worker.js');
     worker.ready();
-    worker.reply('from blob');
-    assert.equal(await run, 'from blob');
-    assert.equal(RegexRunner.mode(), 'blob');
+    worker.reply('from file');
+    assert.equal(await run, 'from file');
+    assert.equal(RegexRunner.mode(), 'file');
   });
 }
 

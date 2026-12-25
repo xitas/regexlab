@@ -1,8 +1,8 @@
 'use strict';
 
-// Runs RegexCore in a worker. The browser loads this file as the worker; the
-// page loads it too, so that runner.js can build the same worker from `source`
-// where a worker file can't start.
+// Runs RegexCore in a worker. The page loads this file so that runner.js can
+// build a Blob worker from `source`. Where that can't start, the browser loads
+// this file as the worker instead.
 const RegexWorker = (function build() {
   // Everything in a worker that can load something from the network.
   const NETWORK = [
@@ -21,7 +21,8 @@ const RegexWorker = (function build() {
   ];
 
   // The page's Content-Security-Policy does not cover a worker loaded from a
-  // file, so the worker gives up network access itself.
+  // file, so the worker gives up network access itself. In a Blob worker this is
+  // a second barrier.
   function removeNetwork(scope) {
     for (const name of NETWORK) {
       for (let owner = scope; owner; owner = Object.getPrototypeOf(owner)) delete owner[name];

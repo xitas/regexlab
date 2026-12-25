@@ -20,9 +20,10 @@ const RegexRunner = (() => {
   const WORKER_URL = new URL('regex-worker.js', document.currentScript.src).href;
   let blobUrl;
 
-  // Ways to start a worker, best first. One that fails is not tried again.
+  // Ways to start a worker, best first. One that fails is not tried again. The
+  // Blob worker inherits the page's Content-Security-Policy, so the browser
+  // itself keeps it off the network; a worker file does not inherit it.
   const starters = [
-    { mode: 'file', start: () => new window.Worker(WORKER_URL) },
     {
       mode: 'blob',
       start() {
@@ -38,6 +39,7 @@ const RegexRunner = (() => {
         return new window.Worker(blobUrl);
       },
     },
+    { mode: 'file', start: () => new window.Worker(WORKER_URL) },
   ];
 
   let worker = null;
@@ -61,7 +63,7 @@ const RegexRunner = (() => {
     return Math.min(MAX_LIMIT, Math.max(MIN_LIMIT, seconds));
   }
 
-  // Where matching runs: 'file' or 'blob' (kinds of worker), 'page' (no worker
+  // Where matching runs: 'blob' or 'file' (kinds of worker), 'page' (no worker
   // can start), or null while that is not known yet.
   function mode() {
     if (!starters.length) return 'page';
