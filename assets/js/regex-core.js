@@ -249,11 +249,24 @@ const RegexCore = (function build() {
     return { parts, capped, groupCount: describeGroups(regex).groupCount };
   }
 
+  // Runs the pattern on every test text of { pattern, flags, tests: [text] }.
+  // Returns { error } or { tests }, with a match() result for each.
+  function runTests({ pattern, flags, tests }) {
+    const { regex, error } = compile(pattern, flags);
+    if (error) return { error };
+    try {
+      return { tests: tests.map((text) => match(regex, text)) };
+    } catch (failure) {
+      return { error: describeError(failure) };
+    }
+  }
+
   // Does everything one request asks for:
   // { pattern, flags, text, replacement?: string, split?: { limit?: number } }.
   // Returns { error } or { match, replace?, split? }, where match also has the
-  // time it took in milliseconds.
+  // time it took in milliseconds. A request with tests is for runTests().
   function run(request) {
+    if (request.tests) return runTests(request);
     const { text } = request;
     const textError = checkText(text);
     if (textError) return { error: textError };
@@ -279,6 +292,7 @@ const RegexCore = (function build() {
     checkFlags,
     checkText,
     compile,
+    parseReplacement,
     match,
     readMatch,
     replace,

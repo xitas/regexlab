@@ -147,7 +147,8 @@ const RegexRunner = (() => {
   function runOnPage() {
     if (!current) return;
     const { request } = current;
-    if (request.text.length >= UNPROTECTED_TEXT) settle({ error: { message: REFUSED } });
+    const texts = request.tests ?? [request.text];
+    if (texts.reduce((sum, text) => sum + text.length, 0) >= UNPROTECTED_TEXT) settle({ error: { message: REFUSED } });
     else settle({ ...RegexCore.run(request), unprotected: true, message: UNPROTECTED });
   }
 
@@ -169,7 +170,7 @@ const RegexRunner = (() => {
     return new Promise((resolve) => {
       current = { id: ++lastId, request, limit: clamp(limit), resolve, sent: false, timer: undefined };
       // Checked here to avoid copying a huge text to the worker.
-      const error = RegexCore.checkText(request.text);
+      const error = request.tests ? null : RegexCore.checkText(request.text);
       if (error) settle({ error });
       else if (ready) send();
       else if (!worker) startWorker();
