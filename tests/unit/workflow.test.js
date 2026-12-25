@@ -27,5 +27,6 @@ test('the ports job runs on a machine that has the languages', () => {
 test('the jobs keep the names that merging requires', () => {
   assert.match(workflow, /^    name: unit$/m);
   assert.match(workflow, /^    name: browser-\$\{\{ matrix\.browser \}\}$/m);
-  assert.match(workflow, /^        browser: \[chromium, firefox\]$/m);
+  assert.match(workflow, /^        browser: \[chromium, firefox, webkit\]$/m);
+  assert.match(workflow, /^      - if: matrix\.browser == 'chromium'\n        run: npm run test:a11y$/m);
 });

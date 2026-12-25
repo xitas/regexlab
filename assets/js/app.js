@@ -1179,7 +1179,10 @@ const App = (() => {
       });
     }
     for (const id of ['notice-restore', 'menu-restore']) $(id).addEventListener('click', restorePrevious);
-    $('notice-close').addEventListener('click', () => showNotice(''));
+    $('notice-close').addEventListener('click', () => {
+      showNotice('');
+      $('more').focus();
+    });
 
     $('add-test').addEventListener('click', addTypedTest);
     $('new-test').addEventListener('keydown', (event) => {
@@ -1329,7 +1332,10 @@ const App = (() => {
         return editor.text().length > MAX_SAVED_TEXT ? 'The test text is over 100 KB and will be gone.' : '';
       },
       onOffline: sayOffline,
-      onInstall: () => openMenu(false),
+      onInstall() {
+        openMenu(false);
+        $('more').focus();
+      },
       onDismiss() {
         $('announce').textContent = 'Install app is still in the ⋯ menu.';
         $('more').focus();

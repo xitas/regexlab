@@ -1640,9 +1640,19 @@ kbd {
 }
 
 /* The last result, while the pattern has an error or was stopped. */
-.outdated .match,
-.outdated #match-list {
+.outdated .layer .match {
   opacity: 0.45;
+}
+
+/* These have the text itself, which has to stay readable. */
+.outdated .text-view .match {
+  background-color: transparent;
+}
+
+.outdated .match-card {
+  background: transparent;
+  border: 1px dashed var(--control-border);
+  color: var(--text-muted);
 }
 
 /* ===== Read-only text ===== */
@@ -2515,6 +2525,22 @@ kbd {
 
 /* Forced colors drop custom backgrounds; keep chosen buttons filled and
    matches visible. */
+/* A low window, or a zoomed one: the whole panel scrolls, not only its list. */
+@media (max-height: 34rem) {
+  #library-panel {
+    overflow-y: auto;
+  }
+
+  #library-panel > * {
+    flex-shrink: 0;
+  }
+
+  #library-panel .library-list {
+    flex: none;
+    overflow: visible;
+  }
+}
+
 @media (forced-colors: active) {
   .theme-switch button[aria-pressed="true"],
   .flag[aria-pressed="true"],
