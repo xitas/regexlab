@@ -247,5 +247,5 @@ const TestsPanel = (() => {
     };
   }
 
-  return { verdict, summary, icon, create };
+  return { verdict, summary, create };
 })();

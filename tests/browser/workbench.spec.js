@@ -67,8 +67,7 @@ test('matches while typing, and remembers it', async ({ page }) => {
     await page.getByRole('button', { name: 'Previous match' }).click();
     await expect(page.locator('#position')).toHaveText('3 of 3');
     await page.getByRole('button', { name: /^Match 2/ }).click();
-    const selected = await text(page).evaluate((box) => box.value.slice(box.selectionStart, box.selectionEnd));
-    expect(selected).toBe('dog 7');
+    await expect.poll(() => text(page).evaluate((box) => box.value.slice(box.selectionStart, box.selectionEnd))).toBe('dog 7');
     await expect(text(page)).toBeFocused();
   });
 
@@ -107,8 +106,8 @@ test('matches while typing, and remembers it', async ({ page }) => {
     await page.getByRole('button', { name: 'Clear', exact: true }).click();
     await expect(pattern(page)).toHaveValue('');
     await expect(marked(page)).toHaveCount(0);
-    const keys = await page.evaluate(() => Object.keys(localStorage));
-    expect(keys.filter((key) => /pattern|text|replacement|columns/.test(key))).toEqual([]);
+    const keys = () => page.evaluate(() => Object.keys(localStorage).filter((key) => /pattern|text|replacement|columns/.test(key)));
+    await expect.poll(keys).toEqual([]);
     await page.reload();
     await expect(text(page)).toHaveValue('');
   });
@@ -183,7 +182,7 @@ test('uses the line endings of the file', async ({ page }) => {
     await expect(marked(page)).toHaveText(['foo', 'foo']);
     await expect(tip).toBeVisible();
     await page.getByRole('button', { name: /^Match 2/ }).click();
-    expect(await text(page).evaluate((box) => box.selectionStart)).toBe(8);
+    await expect.poll(() => text(page).evaluate((box) => box.selectionStart)).toBe(8);
     await pattern(page).fill('\\$');
     await expect(tip).toBeHidden();
   });
@@ -374,12 +373,15 @@ async function expectBanner(page, buttons = ['Allow 5 s']) {
   await expect(banner).toContainText('This pattern took too long on this text. It may be backtracking too much.');
   await expect(banner).toHaveCSS('background-color', 'rgb(58, 47, 34)');
   await expect(banner.getByRole('button')).toHaveText(buttons);
-  const box = await banner.boundingBox();
-  const bar = await page.locator('.pattern-bar').boundingBox();
-  const below = await page.locator('#workbench').boundingBox();
-  expect(box.y).toBeGreaterThan(bar.y + bar.height);
-  expect(below.y).toBeGreaterThan(box.y + box.height);
-  expect((await banner.getByRole('button').first().boundingBox()).height).toBeGreaterThanOrEqual(43.9);
+  let box, bar;
+  await expect(async () => {
+    box = await banner.boundingBox();
+    bar = await page.locator('.pattern-bar').boundingBox();
+    const below = await page.locator('#workbench').boundingBox();
+    expect(box.y).toBeGreaterThan(bar.y + bar.height);
+    expect(below.y).toBeGreaterThan(box.y + box.height);
+    expect((await banner.getByRole('button').first().boundingBox()).height).toBeGreaterThanOrEqual(43.9);
+  }).toPass({ timeout: 5000 });
   return { box, bar };
 }
 
@@ -504,7 +506,7 @@ test('shows a very long text read-only until Edit is chosen', async ({ page }) =
   await page.getByRole('button', { name: 'Previous match' }).click();
   await expect(page.locator('.match-card-current')).toContainText('Match 10000 · line 10000');
   await expect(view.locator('.match-current')).toBeInViewport();
-  expect(await page.locator('#large-view *, #match-list *').count()).toBeLessThan(600);
+  await expect.poll(() => page.locator('#large-view *, #match-list *').count()).toBeLessThan(600);
 
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(text(page)).toBeFocused();
@@ -520,15 +522,15 @@ test('has a phone layout', async ({ browser, baseURL }) => {
   const show = (name) => tabs.getByRole('button', { name }).click();
 
   const checkSize = async () => {
-    const small = await page.evaluate(() =>
+    const small = () => page.evaluate(() =>
       [...document.querySelectorAll('button, select, input, textarea')]
         .filter((node) => node.checkVisibility())
         .map((node) => [node.id || node.value || node.textContent, (node.closest('.pattern-field, label:has([type="radio"], [type="checkbox"])') ?? node).getBoundingClientRect()])
         .filter(([, box]) => box.width < 43.9 || box.height < 43.9)
         .map(([name]) => name),
     );
-    expect(small).toEqual([]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    await expect.poll(small).toEqual([]);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   };
 
   await expect(text(page)).toBeVisible();
@@ -652,8 +654,8 @@ test('has a phone layout', async ({ browser, baseURL }) => {
     await expect(status(page)).toHaveText('3,555 matches');
     // Any difference per line would add up here.
     await expect(text(page)).toHaveCSS('line-height', '25.5px');
-    const apart = await text(page).evaluate((box) => box.scrollHeight - document.getElementById('layer').getBoundingClientRect().height);
-    expect(Math.abs(apart)).toBeLessThan(1);
+    const apart = () => text(page).evaluate((box) => Math.abs(box.scrollHeight - document.getElementById('layer').getBoundingClientRect().height));
+    await expect.poll(apart).toBeLessThan(1);
     await page.locator('#editor').evaluate((area) => (area.scrollTop = area.scrollHeight - 2000));
     await expectAligned(page);
   });

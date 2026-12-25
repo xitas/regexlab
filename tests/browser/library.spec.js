@@ -241,6 +241,7 @@ test('shares work in a link', async ({ page, browser, baseURL }, testInfo) => {
   await expect(dialog).toContainText('It has the pattern and flags, the replacement, the tests and the test text.');
   await button(dialog, 'Copy link').click();
   await expect(dialog).toBeHidden();
+  await expect.poll(copied).toContain('#s1=');
   const link = await copied();
   expect(link).toContain(`${baseURL}#s1=`);
 
@@ -313,7 +314,7 @@ test('writes code, and has keyboard shortcuts', async ({ page }) => {
     await expect(dialog.getByRole('tab', { name: 'PHP' })).toBeFocused();
     await expect(code).toContainText('preg_match_all(');
     await button(dialog, 'Copy code').click();
-    expect(await copied()).toBe(await code.textContent());
+    await expect.poll(copied).toBe(await code.textContent());
   });
 
   await test.step('remembers the language, and Escape closes', async () => {

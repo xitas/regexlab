@@ -1344,5 +1344,5 @@ const App = (() => {
     },
   );
   window.addEventListener('hashchange', openShared);
-  return { setText };
+  return {};
 })();
