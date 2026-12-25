@@ -48,7 +48,8 @@ npx playwright install chromium firefox
 | --- | --- |
 | `npm run serve` | Serves the page at http://127.0.0.1:8417/regexlab/ |
 | `npm test` | Unit tests |
-| `npm run test:slow` | Slower checks: random patterns, a real timeout, the real server, the generated Python (needs Python 3.9 or later) |
+| `npm run test:slow` | Slower checks: random patterns, a real timeout, the real server |
+| `npm run test:ports` | Runs the generated code in Python, PHP, Java, C# and Go, and skips the ones that are not installed |
 | `npm run test:browser` | Browser tests in Chromium and Firefox |
 | `npm run test:browser:chromium` | Browser tests in Chromium only |
 | `npm run test:browser:firefox` | Browser tests in Firefox only |

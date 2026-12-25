@@ -147,7 +147,7 @@ const RegexRunner = (() => {
   function runOnPage() {
     if (!current) return;
     const { request } = current;
-    const texts = request.tests ?? [request.text];
+    const texts = request.tests?.map((each) => each.text) ?? [request.text];
     if (texts.reduce((sum, text) => sum + text.length, 0) >= UNPROTECTED_TEXT) settle({ error: { message: REFUSED } });
     else settle({ ...RegexCore.run(request), unprotected: true, message: UNPROTECTED });
   }

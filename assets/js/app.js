@@ -237,7 +237,7 @@ const App = (() => {
     if (result.cancelled || !isCurrent(from)) return;
     showProblem(result);
     if (result.match) showResult({ ...result, ...from, text: request.text });
-    const tests = testsPanel.texts();
+    const tests = testsPanel.tests();
     if (!result.match || !tests.length) {
       showTests(null);
       return;
@@ -257,7 +257,7 @@ const App = (() => {
   const testsPanel = TestsPanel.create($('test-list'), {
     onChange() {
       testsRevision++;
-      $('tests-empty').hidden = testsPanel.texts().length > 0;
+      $('tests-empty').hidden = testsPanel.tests().length > 0;
       sayAboutTests('');
       schedule(0);
     },
@@ -1064,12 +1064,11 @@ const App = (() => {
     const command = event.ctrlKey || event.metaKey;
     let action;
     if (command && !altKey && !shiftKey && key.toLowerCase() === 's') action = savePattern;
-    else if (command && !altKey && shiftKey && code === 'KeyC') action = openShare;
     else if (altKey && !command && (key === 'ArrowUp' || key === 'ArrowDown')) action = () => step(key === 'ArrowUp' ? -1 : 1);
-    else if (altKey && !command && !shiftKey && /^Digit[1-4]$/.test(code)) {
+    else if (altKey && !command && !shiftKey && /^(Digit[1-4]|KeyL)$/.test(code)) {
       // On a Mac this types a character.
       if (isMac && isTyping(event.target)) return;
-      action = () => {
+      action = code === 'KeyL' ? openShare : () => {
         const next = $('tabs').children[Number(code.at(-1)) - 1].dataset.tab;
         setTab(next);
         // The focus must not stay in a panel that is hidden now.
