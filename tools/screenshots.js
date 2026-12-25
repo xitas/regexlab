@@ -41,6 +41,36 @@ async function main() {
           if (size === 'phone') await menu.click();
           await page.getByRole('button', { name: 'Cheat sheet' }).click();
         };
+        const openTab = (name) => page.getByRole('tab', { name }).click();
+        const openMenu = async (name) => {
+          await menu.click();
+          await page.locator('#more-menu').getByRole('button', { name }).click();
+        };
+        const openSaved = () => (size === 'phone' ? openMenu('Saved patterns') : page.getByRole('button', { name: /^Saved patterns/ }).click());
+
+        // Two saved patterns, the second one with tests and unsaved changes.
+        const saveAs = async (name) => {
+          await openSaved();
+          await page.getByRole('button', { name: /^Save( as)?…$/ }).click();
+          await page.getByLabel('Name', { exact: true }).fill(name);
+          await page.keyboard.press('Enter');
+          await page.getByText(`Saved “${name}”.`).waitFor();
+          await page.keyboard.press('Escape');
+        };
+        await saveAs('Dates and levels');
+        await openTab('Tests');
+        for (const text of ['2026-12-24 ERROR Payment service timed out', '2026-12-24 INFO User 4821 signed in', 'at 2026-12-25 WARN Disk full', '2026-12-25 WARN Slow']) {
+          await page.getByLabel('New test string').fill(text);
+          await page.keyboard.press('Enter');
+        }
+        await page.getByLabel('What is expected').nth(1).selectOption('should not match');
+        await page.getByLabel('whole string').nth(2).check();
+        await page.getByText('3 of 4 tests pass').waitFor();
+        await saveAs('Log lines');
+        await openTab('Text');
+        await page.locator('[data-flag="i"]').click();
+        await page.getByText('3 matches').waitFor();
+
         for (const name of ['Light', 'Dark']) {
           await theme(name);
           await save(name.toLowerCase());
@@ -50,6 +80,22 @@ async function main() {
           if (size === 'phone') await page.getByRole('button', { name: 'Text', exact: true }).click();
           await openSheet();
           await save(`${name.toLowerCase()}-cheat-sheet`);
+          await page.keyboard.press('Escape');
+          await openTab('Tests');
+          await save(`${name.toLowerCase()}-tests`);
+          await openTab('Text');
+          await openSaved();
+          await save(`${name.toLowerCase()}-saved-patterns`);
+          await page.keyboard.press('Escape');
+          await openMenu('Code');
+          await page.getByRole('tab', { name: 'Python' }).click();
+          await save(`${name.toLowerCase()}-code`);
+          await page.keyboard.press('Escape');
+          await openMenu('Copy share link');
+          await save(`${name.toLowerCase()}-share`);
+          await page.keyboard.press('Escape');
+          await openMenu('Keyboard shortcuts');
+          await save(`${name.toLowerCase()}-shortcuts`);
           await page.keyboard.press('Escape');
         }
 

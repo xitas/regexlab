@@ -11,14 +11,16 @@ A lightweight, browser-based Regex Tester built with HTML, CSS, and JavaScript.
 - Warn about patterns that can be slow, and suggest a faster one that matches the same.
 - Look up and insert syntax from a cheat sheet.
 - Try out replacements and splitting.
+- Keep a list of strings that should or should not match, checked on every change.
+- Save patterns with their tests in the browser, and move them as a JSON file.
+- Share your work in a link that holds everything itself.
+- Get code for JavaScript, Python, PHP, Java, C# and Go, with what differs there.
+- Keyboard shortcuts: press `?` for the list.
 - Open text files, or drop them on the page.
 - Match with LF or CRLF line endings, set from the opened file.
 - Stop slow patterns before they freeze the page.
 - Copy patterns, matches and results.
 - No backend or installation required.
-
-### Planned
-- Save patterns.
 
 ### Technologies
 - HTML5
@@ -30,6 +32,8 @@ Clone the repository and open `index.html` in your browser.
 
 ### Privacy
 All processing happens locally in your browser. No data is uploaded to a server.
+A share link has your work after the `#`, which browsers never send. Anyone with
+the link can read it.
 
 ### Development
 The page has no build step and no runtime dependencies. The tools and tests need
@@ -44,7 +48,7 @@ npx playwright install chromium firefox
 | --- | --- |
 | `npm run serve` | Serves the page at http://127.0.0.1:8417/regexlab/ |
 | `npm test` | Unit tests |
-| `npm run test:slow` | Slower checks: random patterns, a real timeout, the real server |
+| `npm run test:slow` | Slower checks: random patterns, a real timeout, the real server, the generated Python (needs Python 3.9 or later) |
 | `npm run test:browser` | Browser tests in Chromium and Firefox |
 | `npm run test:browser:chromium` | Browser tests in Chromium only |
 | `npm run test:browser:firefox` | Browser tests in Firefox only |
