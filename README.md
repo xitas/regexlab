@@ -22,4 +22,5 @@ Clone the repository and open `index.html` in your browser.
 All processing happens locally in your browser. No data is uploaded to a server.
 
 ### License
-MIT License
+PolyForm Noncommercial 1.0.0 — free for personal and noncommercial
+use. Commercial use is not permitted. See LICENSE.
