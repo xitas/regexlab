@@ -6,6 +6,10 @@ A lightweight, browser-based Regex Tester built with HTML, CSS, and JavaScript.
 - Test regular expressions in real time, exactly as JavaScript runs them.
 - Highlight matches and their groups in the text, and list them with positions.
 - Support every regex flag.
+- Explain a pattern in plain words, in step with its colors and the text.
+- Show where a mistake in a pattern is.
+- Warn about patterns that can be slow, and suggest a faster one that matches the same.
+- Look up and insert syntax from a cheat sheet.
 - Try out replacements and splitting.
 - Open text files, or drop them on the page.
 - Match with LF or CRLF line endings, set from the opened file.
@@ -14,8 +18,7 @@ A lightweight, browser-based Regex Tester built with HTML, CSS, and JavaScript.
 - No backend or installation required.
 
 ### Planned
-- Explain a pattern in words and show where an error is.
-- Save patterns, and a full cheat sheet.
+- Save patterns.
 
 ### Technologies
 - HTML5

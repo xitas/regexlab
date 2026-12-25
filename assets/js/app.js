@@ -8,7 +8,7 @@ const App = (() => {
   const COPIED_MS = 1500;
   // Longer test texts are not remembered.
   const MAX_SAVED_TEXT = 100_000;
-  const TABS = ['text', 'matches', 'replace', 'split', 'reference'];
+  const TABS = ['text', 'matches', 'replace', 'split', 'explain'];
   // Smallest, usual and largest width of the side columns, in pixels.
   const COLUMNS = { left: { min: 180, usual: 304, max: 480 }, right: { min: 240, usual: 320, max: 640 } };
   const MIN_MIDDLE = 320;
@@ -88,19 +88,94 @@ const App = (() => {
 
   const flagText = () => [...'dgimsuvy'].filter((flag) => flags.has(flag)).join('');
 
+  // What is known about the pattern: { source, flags, parsed, error, items,
+  // slow }. The browser decides whether there is an error; see RegexParse.
+  let analysis = null;
+
+  function analyze() {
+    const source = $('pattern').value;
+    const flagsNow = flagText();
+    if (analysis?.source === source && analysis.flags === flagsNow) return;
+    const { parsed, error } = RegexParse.check(source, flagsNow, RegexCore.compile(source, flagsNow));
+    const tree = parsed?.tree;
+    analysis = {
+      source,
+      flags: flagsNow,
+      parsed,
+      error,
+      items: tree ? RegexExplain.pattern(tree) : [],
+      slow: tree ? RegexSlow.find(source, flagsNow, tree) : [],
+    };
+    if (pointed) {
+      pointed = null;
+      drawMarks();
+    }
+    explanation.set(analysis.items);
+    const empty = $('explain-empty');
+    empty.hidden = analysis.items.length > 0;
+    if (!source) empty.textContent = 'Type a pattern to see it in plain words.';
+    else empty.textContent = error ? 'The explanation returns when the pattern is valid.' : 'This pattern is too long or too deeply nested to explain.';
+    $('explain-hint').hidden = !analysis.items.length;
+    showSlowNote();
+  }
+
+  function showSlowNote() {
+    const { slow } = analysis;
+    $('slow-note').hidden = !slow.length || !$('slow-banner').hidden;
+    $('slow-note-text').textContent = `${slow.length > 1 ? 'The underlined parts' : 'This part'} may be slow on some texts`;
+    if (slow.length !== 1) return;
+    const part = analysis.source.slice(slow[0].start, slow[0].end);
+    $('slow-note-text').append(': ', TextView.element('code', '', part.length > 40 ? `${part.slice(0, 40)}…` : part));
+  }
+
+  const tintOf = (group) => Highlight.tint(analysis.parsed ?? {}, group);
+
+  // The item that the pointer, or else the caret, is at. Shown in the pattern,
+  // in the explanation and, for a group, in the text.
+  let pointed = null;
+  let fromPattern = false;
+
+  function point(item, inPattern) {
+    pointed = item;
+    fromPattern = inPattern;
+    drawPattern();
+    drawMarks();
+  }
+
+  // What is before the caret, as with brackets, or else after it.
+  function caretItem() {
+    const caret = field.caret();
+    if (caret === null) return null;
+    return RegexExplain.itemAt(analysis.items, caret - 1) ?? RegexExplain.itemAt(analysis.items, caret);
+  }
+
+  function drawPattern() {
+    const { parsed, error, items, slow } = analysis;
+    const ranges = slow.map(({ start, end }) => ({ start, end, className: 'p-slow' }));
+    if (error && error.start !== undefined) ranges.push({ ...error, className: 'p-error' });
+    if (pointed) ranges.push({ ...pointed, className: 'p-pointed' });
+    // The bracket before the caret, or else after it, and its partner.
+    const caret = field.caret();
+    if (caret !== null && parsed) {
+      const at = (position) => ({ open, close }) =>
+        (open.start <= position && position < open.end) || (close.start <= position && position < close.end);
+      const pair = parsed.brackets.find(at(caret - 1)) ?? parsed.brackets.find(at(caret));
+      if (pair) for (const side of [pair.open, pair.close]) ranges.push({ ...side, className: 'p-pair' });
+    }
+    field.draw({ tokens: parsed?.tokens, ranges, tintOf, itemAt: (position) => RegexExplain.itemAt(items, position) });
+    explanation.setActive(pointed ?? caretItem(), !pointed || fromPattern);
+  }
+
   function showPattern() {
-    const input = $('pattern');
-    // As wide as the pattern, so that "/flags" follows it.
-    input.style.width = '0';
-    input.style.width = `calc(${Math.max(input.scrollWidth, 1)}px + 3px)`;
-    if (!input.value) input.style.width = '';
+    analyze();
+    drawPattern();
     $('flags-text').textContent = `/${flagText()}`;
     for (const button of all('[data-flag]')) button.setAttribute('aria-pressed', String(flags.has(button.dataset.flag)));
     // The button for the rest of the flags shows when one of them is on.
     const more = all('#flag-sheet [aria-pressed="true"]').map((button) => button.dataset.flag);
     $('more-flags').classList.toggle('flag-on', more.length > 0);
     $('more-flags').setAttribute('aria-label', more.length ? `More flags, on: ${more.join(', ')}` : 'More flags');
-    $('copy-pattern').disabled = $('menu-copy-pattern').disabled = !input.value;
+    $('copy-pattern').disabled = $('menu-copy-pattern').disabled = !$('pattern').value;
     showEndingsTip();
   }
 
@@ -113,6 +188,22 @@ const App = (() => {
     showPattern();
     schedule(0);
   }
+
+  const explanation = ExplainPanel.create($('explain-tree'), { onHover: (item) => point(item, false), tintOf });
+  const field = PatternField.create(
+    { scroller: $('pattern-scroll'), layer: $('pattern-layer'), input: $('pattern') },
+    {
+      onEdit() {
+        showPattern();
+        schedule();
+      },
+      onCaret() {
+        // An edit moves the caret before it is known as an edit.
+        if (analysis?.source === $('pattern').value) drawPattern();
+      },
+      onHover: (item) => point(item, true),
+    },
+  );
 
   // ===== Matching =====
 
@@ -170,14 +261,31 @@ const App = (() => {
     $('app').classList.toggle('outdated', failed);
     $('pattern').toggleAttribute('aria-invalid', Boolean(error));
     $('pattern-error').hidden = !error;
-    $('pattern-error-text').textContent = error?.message ?? '';
+    // The parser says where a mistake is; other errors are the engine's.
+    $('pattern-error-text').textContent = (analysis.error ?? error)?.message ?? '';
     if (timedOut) {
       $('slow-title').textContent = `Stopped after ${limit} ${limit === 1 ? 'second' : 'seconds'}`;
       $('slow-message').textContent = message;
       $('allow-longer').hidden = limit >= RegexRunner.MAX_LIMIT;
+      showSuggestion();
     }
     $('slow-banner').hidden = !timedOut;
+    showSlowNote();
     if (failed) showStatus(error ? 'No result' : 'Stopped');
+  }
+
+  function showSuggestion() {
+    const { pattern, tip } = RegexSlow.suggest(analysis.source, analysis.flags);
+    const line = $('slow-suggestion');
+    line.hidden = false;
+    if (tip) line.textContent = tip;
+    else line.replaceChildren('Try ', TextView.element('code', '', pattern), ' instead — it matches the same text.');
+    $('use-suggestion').hidden = pattern === undefined;
+  }
+
+  // Draws the matches in the text, with the group that is pointed at.
+  function drawMarks() {
+    if (shown && isCurrent(shown)) editor.setMarks({ ...shown.marks, pointed: pointed?.group }, current);
   }
 
   function showResult(result) {
@@ -187,7 +295,7 @@ const App = (() => {
     shown = { ...result, marks, lines: Highlight.lineStarts(text) };
     // Stays near the match that was current.
     current = match.count ? Math.min(Highlight.firstMatchFrom(marks, previous), match.count - 1) : -1;
-    editor.setMarks(marks, current);
+    drawMarks();
 
     const named = match.groupLabels.filter(Boolean).length;
     const numbered = match.groupCount - named;
@@ -230,7 +338,7 @@ const App = (() => {
     showPosition();
     // After an edit these positions no longer fit the text.
     if (!isCurrent(shown)) return;
-    editor.setMarks(shown.marks, current);
+    drawMarks();
     revealLater = !revealCurrent(select);
   }
 
@@ -272,7 +380,7 @@ const App = (() => {
   // ===== Tabs =====
 
   // On a phone every tab is a screen of its own. On wider screens Matches and
-  // Reference have their own columns, so there they mean the text.
+  // Explain have their own columns, so there they mean the text.
   function setTab(next) {
     tab = next;
     $('app').dataset.tab = tab;
@@ -496,6 +604,42 @@ const App = (() => {
     });
   }
 
+  // ===== Cheat sheet =====
+
+  const cheatSheet = CheatSheet.create(
+    { panel: $('cheat-panel'), input: $('cheat-search'), list: $('cheat-list'), close: $('cheat-close') },
+    {
+      onPick: insertEntry,
+      onClose() {
+        $('cheat-sheet').setAttribute('aria-expanded', 'false');
+        $(phone.matches ? 'more' : 'cheat-sheet').focus();
+      },
+    },
+  );
+
+  function openCheatSheet() {
+    openMenu(false);
+    cheatSheet.open(!cheatSheet.isOpen());
+    $('cheat-sheet').setAttribute('aria-expanded', String(cheatSheet.isOpen()));
+  }
+
+  // Puts an entry where it belongs: a flag is turned on, a $ code goes to the
+  // replacement, and anything else to the caret in the pattern.
+  function insertEntry({ kind, token, insert }) {
+    if (phone.matches) cheatSheet.open(false);
+    if (kind === 'flag') {
+      if (!flags.has(token)) toggleFlag(token);
+    } else if (kind === 'replacement') {
+      setTab('replace');
+      const box = $('replacement');
+      box.setRangeText(token, box.selectionStart, box.selectionEnd, 'end');
+      box.focus();
+      schedule();
+    } else {
+      field.insert($('pattern').selectionStart, $('pattern').selectionEnd, ...insert);
+    }
+  }
+
   // ===== Menu =====
 
   // On phones the header has only the ⋯ menu, which also holds the theme switch
@@ -592,10 +736,6 @@ const App = (() => {
       });
     }
 
-    $('pattern').addEventListener('input', () => {
-      showPattern();
-      schedule();
-    });
     // The whole field looks like one text box.
     $('pattern-field').addEventListener('pointerdown', (event) => {
       if (event.target === $('pattern')) return;
@@ -607,6 +747,10 @@ const App = (() => {
       $(id).addEventListener('click', (event) => copy(event.currentTarget, patternLiteral()));
     }
     $('more-flags').addEventListener('click', () => openFlagSheet(!$('flag-sheet').classList.contains('open')));
+    $('use-suggestion').addEventListener('click', () => {
+      const { pattern } = RegexSlow.suggest(analysis.source, analysis.flags);
+      field.insert(0, $('pattern').value.length, pattern);
+    });
     $('allow-longer').addEventListener('click', () => {
       $('slow-banner').hidden = true;
       $('pattern').focus();
@@ -622,10 +766,12 @@ const App = (() => {
       setTab(next.dataset.tab);
       next.focus();
     });
-    $('reference-toggle').addEventListener('click', () => {
-      const open = $('app').classList.toggle('reference-open');
-      $('reference-toggle').setAttribute('aria-expanded', String(open));
+    $('explain-toggle').addEventListener('click', () => {
+      const open = $('app').classList.toggle('explain-open');
+      $('explain-toggle').setAttribute('aria-expanded', String(open));
     });
+
+    for (const id of ['cheat-sheet', 'menu-cheat-sheet']) $(id).addEventListener('click', openCheatSheet);
 
     $('open-file').addEventListener('click', () => $('file').click());
     $('file').addEventListener('change', () => {
@@ -639,7 +785,7 @@ const App = (() => {
       endings = before;
       showEndings();
       if (exact) schedule(0);
-      else if (isCurrent(shown)) editor.setMarks(shown.marks, current);
+      else drawMarks();
       $('text').focus();
     });
     $('example').addEventListener('click', () => {
@@ -668,7 +814,7 @@ const App = (() => {
       const { match } = markAt(event);
       if (match === undefined || !isCurrent(shown)) return;
       current = Number(match);
-      editor.setMarks(shown.marks, current);
+      drawMarks();
       panel.select(current);
       showPosition();
     });

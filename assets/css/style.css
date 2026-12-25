@@ -310,21 +310,119 @@ main {
   outline-offset: 1px;
 }
 
-.pattern-field input {
-  min-width: 1ch;
-  max-width: 100%;
-  height: 2.5rem;
-  padding: 0;
-  background: transparent;
-  color: var(--text);
-  border: 0;
-  outline: 0;
-  font: inherit;
+/* The text box lies exactly over the layer, which has the colors. Every rule
+   that affects the width of the text must apply to both. */
+.pattern-scroll {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
 
-.pattern-field input::placeholder {
+.pattern-sheet {
+  display: grid;
+  width: max-content;
+  isolation: isolate;
+}
+
+.pattern-sheet:has(input:placeholder-shown) {
+  min-width: 8ch;
+}
+
+.pattern-layer,
+.pattern-sheet input {
+  grid-area: 1 / 1;
+  height: 2.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-synthesis: none;
+  font-variant-ligatures: none;
+  letter-spacing: 0;
+  line-height: 2.5rem;
+  tab-size: 8;
+  white-space: pre;
+}
+
+.pattern-layer {
+  min-width: 1ch;
+  padding-right: 3px; /* For the caret at the end. */
+  user-select: none;
+}
+
+.pattern-sheet input {
+  position: relative;
+  z-index: 1;
+  /* As wide as the layer, without making it wider. */
+  width: 0;
+  min-width: 100%;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--text);
+  outline: 0;
+}
+
+.pattern-sheet input::selection {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+}
+
+.pattern-sheet input::placeholder {
   color: var(--placeholder);
   opacity: 1;
+}
+
+/* Parts of a pattern: grays and weights, and the tint of each group. */
+.p-group {
+  color: var(--tint);
+  font-weight: 700;
+}
+
+.p-bracket,
+.p-bar {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.p-anchor,
+.p-reference {
+  font-weight: 700;
+}
+
+.p-quantifier {
+  color: var(--text-muted);
+}
+
+.p-escape,
+.p-set {
+  color: var(--pattern-soft);
+}
+
+.p-class {
+  color: var(--pattern-soft);
+  font-weight: 700;
+}
+
+.p-pointed {
+  background: var(--match-alt-bg);
+  color: var(--text);
+}
+
+.p-pair {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+}
+
+.p-slow {
+  text-decoration: underline dashed var(--warn-line) 2px;
+  text-underline-offset: 0.3em;
+}
+
+.p-error {
+  text-decoration: underline wavy var(--removed-text) 1.5px;
+  text-underline-offset: 0.2em;
 }
 
 .slash {
@@ -384,6 +482,27 @@ main {
   margin-top: 0.1875rem;
 }
 
+.slow-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  margin: 0.375rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.slow-note svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.15625rem;
+}
+
+.slow-note code {
+  color: var(--text);
+}
+
+.slow-note span,
 .pattern-error span {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -675,14 +794,14 @@ button.menu-item:hover {
   background: var(--focus);
 }
 
-/* ===== Quick reference ===== */
-.reference {
+/* ===== Explanation ===== */
+.explain {
   padding: 0.875rem 1rem 1rem;
   overflow-y: auto;
 }
 
 .side-title {
-  margin: 0;
+  margin: 0 0 0.5rem;
   color: var(--text-muted);
   font-size: 0.8125rem;
   font-weight: 500;
@@ -690,30 +809,184 @@ button.menu-item:hover {
   text-transform: uppercase;
 }
 
-.reference h3 {
-  margin: 0.875rem 0 0.25rem;
+.explain-tree,
+.explain-tree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.explain-tree ul {
+  margin-left: 0.75rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--control-border);
+}
+
+.explain-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  padding: 0.1875rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
   font-size: 0.9375rem;
 }
 
-.reference dl {
-  margin: 0;
+.explain-item:hover,
+.explain-active {
+  background: var(--button-bg);
+  border-color: var(--control-border);
+}
+
+.explain-group .explain-text {
+  font-weight: 600;
+}
+
+.explain-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.explain-swatch {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-top: 0.34375rem;
+  background: var(--tint);
+  border-radius: 0.1875rem;
+}
+
+.explain-toggle {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0 0 0 -0.375rem;
+  padding: 0;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+
+.explain-toggle:hover {
+  background: var(--button-hover);
+}
+
+.explain-toggle::before {
+  content: "";
+  display: block;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  margin: auto;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+.explain-toggle[aria-expanded="true"]::before {
+  transform: translateY(-0.125rem) rotate(45deg);
+}
+
+.explain-hint {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
   font-size: 0.875rem;
 }
 
-.reference dl div {
-  display: grid;
-  grid-template-columns: 7rem minmax(0, 1fr);
-  gap: 0.5rem;
-  padding: 0.125rem 0;
+/* ===== Cheat sheet ===== */
+.cheat-panel {
+  position: fixed;
+  top: 4.5rem;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  width: min(26rem, calc(100vw - 2.5rem));
+  background: var(--panel);
+  border: 1px solid var(--control-border);
+  border-radius: 0.75rem;
 }
 
-.reference dd {
+.cheat-search {
+  padding: 0.75rem 1rem;
+}
+
+.cheat-search input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  background: var(--field);
+  color: var(--text);
+  border: 1px solid var(--control-border);
+  border-radius: 0.5rem;
+  font: inherit;
+}
+
+.cheat-search input::placeholder {
+  color: var(--placeholder);
+  opacity: 1;
+}
+
+.cheat-list {
+  flex: 1;
+  min-height: 0;
+  padding: 0 0.5rem 0.75rem;
+  overflow-y: auto;
+}
+
+.cheat-list h3,
+.cheat-list > .note {
+  margin: 0.5rem 0.5rem 0.25rem;
+  font-size: 0.9375rem;
+}
+
+.cheat-group {
   margin: 0;
-  color: var(--text-muted);
+  padding: 0;
+  list-style: none;
 }
 
-.reference code + code {
-  margin-left: 0.5rem;
+.cheat-entry {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: 0 0.75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.5rem;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-radius: 0.5rem;
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cheat-entry:hover {
+  background: var(--button-hover);
+}
+
+.cheat-entry:focus-visible {
+  outline-offset: -2px;
+}
+
+.cheat-token {
+  grid-row: 1 / 3;
+  overflow-wrap: anywhere;
+}
+
+.cheat-example {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.cheat-entry:hover .cheat-example {
+  color: var(--text);
 }
 
 /* ===== Tabs and their panels ===== */
@@ -746,7 +1019,7 @@ button.menu-item:hover {
   outline-offset: -4px;
 }
 
-#reference-toggle {
+#explain-toggle {
   display: none;
 }
 
@@ -940,6 +1213,13 @@ button.menu-item:hover {
   background:
     linear-gradient(var(--tint), var(--tint)) 0 calc(100% - 3px) / 100% 2px no-repeat,
     linear-gradient(var(--outer-tint), var(--outer-tint)) 0 calc(100% - 1px) / 100% 2px no-repeat;
+}
+
+/* The group that the explanation points at. */
+.group-pointed {
+  outline: 2px solid var(--tint);
+  outline-offset: 1px;
+  border-radius: 1px;
 }
 
 .tint-1 { --tint: var(--tint-1); }
@@ -1286,22 +1566,22 @@ button.menu-item:hover {
   display: none;
 }
 
-/* ===== Narrower than 1024 px: the reference opens over the text ===== */
+/* ===== Narrower than 1024 px: the explanation opens over the text ===== */
 @media (max-width: 63.99rem) {
   .workbench {
     grid-template-columns: minmax(0, 1fr) auto min(var(--right-width), 45%);
   }
 
-  .reference,
+  .explain,
   #resize-left {
     display: none;
   }
 
-  #reference-toggle {
+  #explain-toggle {
     display: inline-flex;
   }
 
-  .reference-open .reference {
+  .explain-open .explain {
     position: absolute;
     top: 3rem;
     bottom: 0;
@@ -1405,6 +1685,7 @@ button.menu-item:hover {
     font-size: 1.1875rem;
   }
 
+  #cheat-sheet,
   #copy-pattern {
     display: none;
   }
@@ -1497,10 +1778,10 @@ button.menu-item:hover {
   }
 
   .resizer,
-  #reference-toggle,
+  #explain-toggle,
   .middle,
   .matches,
-  .reference-open .reference {
+  .explain-open .explain {
     display: none;
   }
 
@@ -1508,7 +1789,7 @@ button.menu-item:hover {
   .app[data-tab="replace"] .middle,
   .app[data-tab="split"] .middle,
   .app[data-tab="matches"] .matches,
-  .app[data-tab="reference"] .reference {
+  .app[data-tab="explain"] .explain {
     position: static;
     display: flex;
     width: auto;
@@ -1528,6 +1809,34 @@ button.menu-item:hover {
 
   .drop-hint {
     inset: 2.75rem 0.75rem auto 3.25rem;
+  }
+
+  /* The cheat sheet covers the page. */
+  .cheat-panel {
+    inset: 0;
+    width: auto;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+    border: 0;
+    border-radius: 0;
+  }
+
+  .explain-toggle {
+    width: 2.75rem;
+    height: 2.75rem;
+    margin: -0.375rem -0.375rem -0.375rem -0.75rem;
+  }
+
+  .explain-item {
+    align-items: center;
+    padding: 0.5rem;
+  }
+
+  .explain-swatch {
+    margin-top: 0;
+  }
+
+  .explain-hint {
+    display: none;
   }
 
   .phone-tabs {

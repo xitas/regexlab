@@ -35,6 +35,8 @@ const TextView = (() => {
         inner.classList.add(`tint-${Highlight.tint(marks, part.groups.at(-1))}`);
         if (part.groups.length > 1) inner.classList.add(`outer-tint-${Highlight.tint(marks, part.groups.at(-2))}`);
         inner.dataset.groups = part.groups.join(' ');
+        // The group that the explanation points at.
+        if (part.groups.includes(marks.pointed)) inner.classList.add('group-pointed');
         mark.append(inner);
       }
       if (range.newline) mark.append(element('span', 'match-newline'));
