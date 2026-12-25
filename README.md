@@ -2,17 +2,19 @@
 
 A lightweight, browser-based Regex Tester built with HTML, CSS, and JavaScript.
 
-### Status
-Early development. The page has a header with a System / Light / Dark theme
-switch; the regex tester itself is not built yet.
-
-### Planned features
-- Test regular expressions in real time.
-- Highlight matching patterns.
-- Support regex flags.
-- Display match results and capture groups.
-- Copy regex patterns.
+### Features
+- Test regular expressions in real time, exactly as JavaScript runs them.
+- Highlight matches and their groups in the text, and list them with positions.
+- Support every regex flag.
+- Try out replacements and splitting.
+- Open text files, or drop them on the page.
+- Stop slow patterns before they freeze the page.
+- Copy patterns, matches and results.
 - No backend or installation required.
+
+### Planned
+- Explain a pattern in words and show where an error is.
+- Save patterns, and a full cheat sheet.
 
 ### Technologies
 - HTML5
